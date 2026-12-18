@@ -16,9 +16,8 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | `sevenz-rust2` | `0.27.0` | Apache-2.0 |
 | `walkdir` | `2.5.0` | MIT OR Unlicense |
 | `rayon` | `1.12.0` | MIT OR Apache-2.0 |
-| `chrono` | `0.4.46` | MIT OR Apache-2.0 |
 | `uuid` | `1.24.0` | MIT OR Apache-2.0 |
-| `serde` / `serde_json` | `1.0.230` / `1.0` | MIT OR Apache-2.0 |
+| `serde` | `1.0.230` | MIT OR Apache-2.0 |
 | `anyhow` | `1.0.105` | MIT OR Apache-2.0 |
 | `thiserror` | `2.0.21` | MIT OR Apache-2.0 |
 | `crc32fast` | `1.5.6` | MIT OR Apache-2.0 |

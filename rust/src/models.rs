@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Categoría visual del elemento para iconografía y estadísticas en Flutter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FileCategory {
     Folder,
     Archive,

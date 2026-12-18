@@ -123,7 +123,7 @@ fn inspect_zip(path: &Path) -> RResult<(Vec<ArchiveEntry>, bool)> {
         let entry = archive.by_index_raw(i)?;
         let encrypted = entry.encrypted();
         any_encrypted |= encrypted;
-        let full_path = entry.name().to_string();
+        let full_path = entry.name()?.to_string();
         let display_name = Path::new(&full_path)
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -285,7 +285,7 @@ fn extract_zip(
             archive.by_index(i)?
         };
 
-        let raw_name = entry.name().to_string();
+        let raw_name = entry.name()?.to_string();
         if !should_extract(&raw_name, selected) {
             skipped += 1;
             continue;
