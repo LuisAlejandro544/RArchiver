@@ -54,7 +54,7 @@ pub fn build_file_entry(path: &Path) -> RResult<FileEntry> {
 
     let is_hidden = name.starts_with('.');
 
-    let extension = if is_dir {
+    let file_ext = if is_dir {
         String::new()
     } else {
         path.extension()
@@ -77,7 +77,7 @@ pub fn build_file_entry(path: &Path) -> RResult<FileEntry> {
         None
     };
 
-    let category = categorize_extension(&extension, is_dir);
+    let category = categorize_extension(&file_ext, is_dir);
 
     Ok(FileEntry {
         name,
@@ -87,7 +87,7 @@ pub fn build_file_entry(path: &Path) -> RResult<FileEntry> {
         is_hidden,
         size_bytes: if is_dir { 0 } else { meta.len() },
         modified_unix_secs,
-        extension,
+        file_ext,
         category,
         item_count,
         is_readonly: meta.permissions().readonly(),
@@ -139,9 +139,9 @@ fn compare_entries(a: &FileEntry, b: &FileEntry, options: &ListOptions) -> Order
         SortField::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         SortField::Size => a.size_bytes.cmp(&b.size_bytes),
         SortField::Modified => a.modified_unix_secs.cmp(&b.modified_unix_secs),
-        SortField::Extension => a
-            .extension
-            .cmp(&b.extension)
+        SortField::FileType => a
+            .file_ext
+            .cmp(&b.file_ext)
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
     };
 

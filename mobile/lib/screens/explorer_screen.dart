@@ -137,7 +137,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
                 (rust.SortField.name, 'Nombre'),
                 (rust.SortField.size, 'Tamaño'),
                 (rust.SortField.modified, 'Fecha de modificación'),
-                (rust.SortField.extension, 'Extensión'),
+                (rust.SortField.fileType, 'Extensión'),
               ])
                 RadioListTile<rust.SortField>(
                   value: option.$1,

@@ -101,7 +101,7 @@ class FileListTile extends StatelessWidget {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        if (entry.extension.isNotEmpty) ...[
+                        if (entry.fileExt.isNotEmpty) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
@@ -112,7 +112,7 @@ class FileListTile extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              entry.extension.toUpperCase(),
+                              entry.fileExt.toUpperCase(),
                               style: TextStyle(
                                 color: color,
                                 fontSize: 10,

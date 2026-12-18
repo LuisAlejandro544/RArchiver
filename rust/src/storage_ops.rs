@@ -46,7 +46,7 @@ pub fn analyze_storage(root_path: &str, top_n: usize) -> RResult<StorageAnalysis
 
     for entry in &scanned_entries {
         total_bytes = total_bytes.saturating_add(entry.size_bytes);
-        let category = categorize_extension(&entry.extension, false);
+        let category = categorize_extension(&entry.file_ext, false);
         let slot = totals.entry(category).or_insert((0, 0));
         slot.0 += 1;
         slot.1 = slot.1.saturating_add(entry.size_bytes);

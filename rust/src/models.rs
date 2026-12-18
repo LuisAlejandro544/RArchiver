@@ -26,7 +26,7 @@ pub enum SortField {
     Name,
     Size,
     Modified,
-    Extension,
+    FileType,
 }
 
 /// Opciones para listar el contenido de una carpeta.
@@ -59,7 +59,7 @@ pub struct FileEntry {
     pub is_hidden: bool,
     pub size_bytes: u64,
     pub modified_unix_secs: i64,
-    pub extension: String,
+    pub file_ext: String,
     pub category: FileCategory,
     pub item_count: Option<u64>,
     pub is_readonly: bool,

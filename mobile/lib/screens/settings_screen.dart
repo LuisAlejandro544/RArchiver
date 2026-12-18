@@ -121,13 +121,13 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           const _SectionHeader('Permisos Android'),
-          Card(
+          const Card(
             child: ListTile(
-              leading: const Icon(Icons.admin_panel_settings_rounded,
+              leading: Icon(Icons.admin_panel_settings_rounded,
                   color: AppPalette.tealAccent),
-              title: const Text('Acceso a todo el almacenamiento'),
-              subtitle: const Text('Configuración para APK directo (Android 11+)'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              title: Text('Acceso a todo el almacenamiento'),
+              subtitle: Text('Configuración para APK directo (Android 11+)'),
+              trailing: Icon(Icons.chevron_right_rounded),
               onTap: PermissionService.openSystemSettings,
             ),
           ),
