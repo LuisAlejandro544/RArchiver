@@ -1,0 +1,155 @@
+# Pipeline de compilación en la nube para RArchiver (solo arquitecturas móviles ARM).
+# Descarga el proyecto completo, cachea Rust/Cargo/Flutter/Gradle, descarga
+# dependencias, ejecuta pruebas unitarias de Rust y Flutter/Dart, genera el
+# wrapper oficial gradlew 9.9.4 y compila únicamente 2 APKs en modo Debug:
+# - RArchiver-arm64-v8a-debug.apk   (64 bits móvil)
+# - RArchiver-armeabi-v7a-debug.apk (32 bits móvil)
+# No incluye arquitecturas de PC (x86 / x86_64).
+
+name: Build RArchiver Debug APKs
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+jobs:
+  build-debug-apks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar todo el proyecto
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurar Gradle 9.9.4 (con caché)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.4"
+          cache-disabled: false
+
+      - name: Cachear Gradle y dependencias Android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-9.9.4-${{ hashFiles('mobile/android/**/*.gradle*', 'mobile/android/gradle.properties', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-9.9.4-
+
+      - name: Instalar Flutter 3.50.3 (con caché)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+
+      - name: Cachear paquetes Dart/Pub
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('mobile/pubspec.yaml') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Instalar Android NDK 27
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;27.0.12077973"
+
+      - name: Instalar Rust 1.100.1 solo para móvil (32 y 64 bits ARM)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android,armv7-linux-androideabi
+          components: clippy,rustfmt
+
+      - name: Cachear compilación y crates de Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: rarchiver-rust-1-100-1
+
+      - name: Cachear herramientas cargo-ndk y flutter_rust_bridge_codegen
+        id: cache-cargo-tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/bin/flutter_rust_bridge_codegen
+          key: cargo-tools-${{ runner.os }}-ndk4.1.2-frb2.13.0
+
+      - name: Instalar cargo-ndk y flutter_rust_bridge_codegen si no están en caché
+        if: steps.cache-cargo-tools.outputs.cache-hit != 'true'
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+
+      - name: Descargar dependencias de Rust
+        working-directory: rust
+        run: cargo fetch
+
+      - name: Generar enlaces FFI Rust <-> Flutter
+        working-directory: rust
+        run: flutter_rust_bridge_codegen generate
+
+      - name: Verificar y ejecutar tests de Rust (cargo check + cargo test + cargo clean)
+        working-directory: rust
+        run: |
+          cargo check --features frb_generated
+          cargo test --features frb_generated
+          cargo clean
+
+      - name: Compilar librarchiver_core.so en Debug (solo ARM 32 y 64 bits)
+        working-directory: rust
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: |
+          cargo ndk \
+            -t armeabi-v7a \
+            -t arm64-v8a \
+            -o ../mobile/android/app/src/main/jniLibs \
+            build --features frb_generated
+
+      - name: Descargar dependencias, analizar y ejecutar tests de Flutter + Dart
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Generar wrapper gradlew 9.9.4
+        working-directory: mobile/android
+        run: |
+          gradle wrapper --gradle-version 9.9.4 --distribution-type all
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Compilar 2 APKs Debug divididos (64 bits y 32 bits ARM)
+        working-directory: mobile
+        run: |
+          flutter build apk --debug --split-per-abi --target-platform=android-arm,android-arm64
+          mkdir -p out-apks
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk out-apks/RArchiver-arm64-v8a-debug.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk out-apks/RArchiver-armeabi-v7a-debug.apk
+          ls -lh out-apks/
+
+      - name: Subir únicamente los 2 APKs Debug (64 y 32 bits)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RArchiver-Debug-APKs
+          path: |
+            mobile/out-apks/RArchiver-arm64-v8a-debug.apk
+            mobile/out-apks/RArchiver-armeabi-v7a-debug.apk
+          retention-days: 30

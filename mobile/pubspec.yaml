@@ -1,0 +1,41 @@
+name: rarchiver
+description: "Gestor de archivos y archivador móvil con motor nativo en Rust 1.100.1 e interfaz Flutter 3.50.3."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
+
+# TODAS las dependencias utilizan licencias permisivas (MIT, BSD-3-Clause o Apache-2.0).
+# No se utilizan paquetes GPL/LGPL/AGPL.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Puente FFI nativo hacia librarchiver_core.so (MIT)
+  flutter_rust_bridge: 2.13.0
+
+  # Gestión de estado modular y navegación multipantalla (MIT / BSD-3-Clause)
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.0
+
+  # Integración real con Android: permisos, rutas, apertura e intercambio
+  permission_handler: ^14.0.0
+  path_provider: ^2.1.5
+  open_filex: ^5.0.0
+  share_plus: ^13.1.0
+  device_info_plus: ^13.3.0
+  shared_preferences: ^2.5.6
+
+  # Formatos de fecha, utilidades de rutas e iconografía (BSD-3-Clause / MIT)
+  path: ^1.9.1
+  intl: ^0.20.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

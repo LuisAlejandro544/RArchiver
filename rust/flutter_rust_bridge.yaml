@@ -1,0 +1,8 @@
+# Configuración de flutter_rust_bridge v2.13.0 para generar enlaces FFI
+# entre el motor nativo en Rust y la interfaz Flutter en Dart.
+rust_input: crate::api
+rust_root: .
+dart_output: ../mobile/lib/src/rust
+rust_output: src/frb_generated.rs
+full_dep: true
+default_external_library_loader_stem: rarchiver_core

@@ -1,0 +1,127 @@
+/// Capa de servicio que conecta Flutter con el núcleo nativo en Rust (`rarchiver_core`).
+///
+/// Los archivos dentro de `lib/src/rust/` son generados automáticamente por
+/// `flutter_rust_bridge_codegen` v2.13.0 durante la compilación en GitHub Actions.
+library;
+
+import 'package:rarchiver/src/rust/api/bridge.dart' as bridge;
+import 'package:rarchiver/src/rust/frb_generated.dart';
+import 'package:rarchiver/src/rust/models.dart' as rust;
+
+class RustService {
+  static bool _initialized = false;
+
+  /// Inicializa la librería nativa `librarchiver_core.so` una sola vez.
+  static Future<void> ensureInitialized() async {
+    if (_initialized) return;
+    await RustLib.init();
+    _initialized = true;
+  }
+
+  /// Información del motor compilado (versión, arquitectura 32/64 bits y formatos).
+  static rust.EngineInfo getEngineInfo() => bridge.getEngineInfo();
+
+  static Future<List<rust.FileEntry>> listDirectory(
+    String dirPath,
+    rust.ListOptions options,
+  ) {
+    return bridge.apiListDirectory(dirPath: dirPath, options: options);
+  }
+
+  static Future<rust.FileEntry> createDirectory(
+    String parentPath,
+    String folderName,
+  ) {
+    return bridge.apiCreateDirectory(
+      parentPath: parentPath,
+      folderName: folderName,
+    );
+  }
+
+  static Future<rust.FileEntry> renameEntry(String path, String newName) {
+    return bridge.apiRenameEntry(path: path, newName: newName);
+  }
+
+  static Future<BigInt> deleteEntries(List<String> paths) {
+    return bridge.apiDeleteEntries(paths: paths);
+  }
+
+  static Future<BigInt> copyEntries(
+    List<String> sources,
+    String destDir, {
+    bool overwrite = true,
+  }) {
+    return bridge.apiCopyEntries(
+      sources: sources,
+      destDir: destDir,
+      overwrite: overwrite,
+    );
+  }
+
+  static Future<BigInt> moveEntries(
+    List<String> sources,
+    String destDir, {
+    bool overwrite = true,
+  }) {
+    return bridge.apiMoveEntries(
+      sources: sources,
+      destDir: destDir,
+      overwrite: overwrite,
+    );
+  }
+
+  static Future<List<rust.FileEntry>> searchEntries({
+    required String rootPath,
+    required String query,
+    required bool includeHidden,
+    int maxResults = 200,
+  }) {
+    return bridge.apiSearchEntries(
+      rootPath: rootPath,
+      query: query,
+      includeHidden: includeHidden,
+      maxResults: maxResults,
+    );
+  }
+
+  static Future<rust.ArchiveSummary> inspectArchive(
+    String archivePath, {
+    String? password,
+  }) {
+    return bridge.apiInspectArchive(
+      archivePath: archivePath,
+      password: password,
+    );
+  }
+
+  static Future<rust.OperationReport> extractArchive({
+    required String archivePath,
+    required String destDir,
+    String? password,
+    List<String>? selectedEntries,
+  }) {
+    return bridge.apiExtractArchive(
+      archivePath: archivePath,
+      destDir: destDir,
+      password: password,
+      selectedEntries: selectedEntries,
+    );
+  }
+
+  static Future<rust.OperationReport> compressEntries(
+    rust.CompressRequest request,
+  ) {
+    return bridge.apiCompressEntries(request: request);
+  }
+
+  static Future<rust.FileHashReport> computeFileHashes(String filePath) {
+    return bridge.apiComputeFileHashes(filePath: filePath);
+  }
+
+  static Future<rust.StorageAnalysis> analyzeStorage(
+    String rootPath, {
+    int topN = 15,
+  }) {
+    return bridge.apiAnalyzeStorage(rootPath: rootPath, topN: topN);
+  }
+}
