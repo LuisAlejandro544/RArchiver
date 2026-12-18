@@ -35,7 +35,7 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | `flutter_rust_bridge` | `2.13.0` | MIT |
 | `flutter_riverpod` | `^3.5.0` | MIT |
 | `go_router` | `^18.2.0` | BSD-3-Clause |
-| `permission_handler` | `^14.0.0` | MIT |
+| `permission_handler` | `^13.1.1` | MIT |
 | `path_provider` | `^2.1.5` | BSD-3-Clause |
 | `open_filex` | `^5.0.0` | BSD-3-Clause |
 | `share_plus` | `^13.1.0` | BSD-3-Clause |

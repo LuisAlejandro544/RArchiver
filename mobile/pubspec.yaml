@@ -21,7 +21,7 @@ dependencies:
   go_router: ^18.2.0
 
   # Integración real con Android: permisos, rutas, apertura e intercambio
-  permission_handler: ^14.0.0
+  permission_handler: ^13.1.1
   path_provider: ^2.1.5
   open_filex: ^5.0.0
   share_plus: ^13.1.0

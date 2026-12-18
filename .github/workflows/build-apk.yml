@@ -81,20 +81,26 @@ jobs:
           workspaces: rust
           shared-key: rarchiver-rust-1-100-1
 
-      - name: Cachear herramientas cargo-ndk y flutter_rust_bridge_codegen
+      - name: Cachear herramientas cargo-ndk, cargo-expand y flutter_rust_bridge_codegen
         id: cache-cargo-tools
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/bin/cargo-ndk
+            ~/.cargo/bin/cargo-expand
             ~/.cargo/bin/flutter_rust_bridge_codegen
-          key: cargo-tools-${{ runner.os }}-ndk4.1.2-frb2.13.0
+          key: cargo-tools-${{ runner.os }}-ndk4.1.2-frb2.13.0-expand
 
-      - name: Instalar cargo-ndk y flutter_rust_bridge_codegen si no están en caché
+      - name: Instalar cargo-ndk, cargo-expand y flutter_rust_bridge_codegen si no están en caché
         if: steps.cache-cargo-tools.outputs.cache-hit != 'true'
         run: |
           cargo install cargo-ndk --version 4.1.2 --locked
+          cargo install cargo-expand --locked
           cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+
+      - name: Descargar dependencias de Flutter + Dart antes de ffigen
+        working-directory: mobile
+        run: flutter pub get
 
       - name: Descargar dependencias de Rust
         working-directory: rust
