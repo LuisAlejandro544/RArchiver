@@ -13,8 +13,9 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # Puente FFI nativo hacia librarchiver_core.so (MIT)
+  # Puente FFI nativo hacia librarchiver_core.so (MIT / BSD-3-Clause)
   flutter_rust_bridge: 2.13.0
+  ffi: ^2.1.3
 
   # Gestión de estado modular y navegación multipantalla (MIT / BSD-3-Clause)
   flutter_riverpod: ^3.5.0
@@ -36,6 +37,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Requerido por flutter_rust_bridge_codegen 2.13.0 (BSD-3-Clause, <21.0.0 por compatibilidad)
+  ffigen: ^16.0.0
 
 flutter:
   uses-material-design: true

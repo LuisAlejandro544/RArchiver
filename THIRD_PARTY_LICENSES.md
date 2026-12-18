@@ -33,6 +33,7 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | Paquete | Versión | Licencia |
 | :--- | :--- | :--- |
 | `flutter_rust_bridge` | `2.13.0` | MIT |
+| `ffi` | `^2.1.3` | BSD-3-Clause |
 | `flutter_riverpod` | `^3.5.0` | MIT |
 | `go_router` | `^18.2.0` | BSD-3-Clause |
 | `permission_handler` | `^13.1.1` | MIT |
@@ -44,3 +45,4 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | `path` | `^1.9.1` | BSD-3-Clause |
 | `intl` | `^0.20.2` | BSD-3-Clause |
 | `flutter_lints` (dev) | `^6.0.0` | BSD-3-Clause |
+| `ffigen` (dev) | `^16.0.0` | BSD-3-Clause |
