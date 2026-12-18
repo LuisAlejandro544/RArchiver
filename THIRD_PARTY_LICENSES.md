@@ -45,4 +45,4 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | `path` | `^1.9.1` | BSD-3-Clause |
 | `intl` | `^0.20.2` | BSD-3-Clause |
 | `flutter_lints` (dev) | `^6.0.0` | BSD-3-Clause |
-| `ffigen` (dev) | `^16.0.0` | BSD-3-Clause |
+| `ffigen` (dev) | `^23.0.0` | BSD-3-Clause |

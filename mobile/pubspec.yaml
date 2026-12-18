@@ -37,8 +37,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  # Requerido por flutter_rust_bridge_codegen 2.13.0 (BSD-3-Clause, <21.0.0 por compatibilidad)
-  ffigen: ^16.0.0
+  # Requerido por flutter_rust_bridge_codegen 2.13.0 (BSD-3-Clause, incluye fix PR #3357 para ffigen 21+)
+  ffigen: ^23.0.0
 
 flutter:
   uses-material-design: true
