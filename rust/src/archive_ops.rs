@@ -610,7 +610,7 @@ fn compress_sevenz(request: &CompressRequest, out_path: &Path, level: u8) -> RRe
         }
     }
 
-    writer.finish().map_err(map_sevenz_error)?;
+    writer.finish()?;
     Ok((processed, total_bytes))
 }
 
@@ -686,7 +686,8 @@ pub fn read_archive_entry_preview(
                     }
                     let total_size = entry.size();
                     let (buf, truncated) = read_limited(&mut entry, max_bytes)?;
-                    return Ok((buf, total_size, truncated || total_size > buf.len() as u64));
+                    let is_trunc = truncated || total_size > buf.len() as u64;
+                    return Ok((buf, total_size, is_trunc));
                 }
             }
             Err(RArchiverError::NotFound(entry_path.to_string()))
@@ -773,7 +774,8 @@ fn read_tar_entry_preview<R: Read>(
             }
             let total_size = entry.header().size()?;
             let (buf, truncated) = read_limited(&mut entry, max_bytes)?;
-            return Ok((buf, total_size, truncated || total_size > buf.len() as u64));
+            let is_trunc = truncated || total_size > buf.len() as u64;
+            return Ok((buf, total_size, is_trunc));
         }
     }
     Err(RArchiverError::NotFound(wanted.to_string()))

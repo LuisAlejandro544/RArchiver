@@ -26,14 +26,14 @@ fn record_alloc(size: usize) {
 }
 
 fn record_sub_bytes(size: usize) {
-    let _ = RUST_ALLOC_BYTES.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+    let _ = RUST_ALLOC_BYTES.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
         Some(v.saturating_sub(size))
     });
 }
 
 fn record_dealloc(size: usize) {
     record_sub_bytes(size);
-    let _ = RUST_LIVE_ALLOCS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+    let _ = RUST_LIVE_ALLOCS.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
         Some(v.saturating_sub(1))
     });
 }

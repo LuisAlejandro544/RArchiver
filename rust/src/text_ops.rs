@@ -198,6 +198,7 @@ pub fn read_text_chunk(
     } else {
         content.lines().count() as u64
     };
+    let is_editable = total_size_bytes <= MAX_EDITABLE_BYTES && encoding == "UTF-8";
 
     Ok(TextFileChunk {
         source_label: file_path.to_string(),
@@ -206,7 +207,7 @@ pub fn read_text_chunk(
         line_ending,
         is_binary: false,
         is_truncated: has_more || has_previous,
-        is_editable: total_size_bytes <= MAX_EDITABLE_BYTES && encoding == "UTF-8",
+        is_editable,
         start_offset: actual_start,
         end_offset,
         total_size_bytes,
