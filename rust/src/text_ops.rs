@@ -179,7 +179,7 @@ pub fn read_text_chunk(
         });
     }
 
-    let has_more_raw = actual_start + candidate.len() as u64 < total_size_bytes;
+    let has_more_raw = (actual_start + candidate.len() as u64) < total_size_bytes;
     let valid_end = if has_more_raw {
         align_utf8_end(candidate)
     } else {
