@@ -11,7 +11,7 @@ Gestor de archivos y archivador móvil para Android (`.apk`) con motor nativo en
 - **Puente FFI:** `flutter_rust_bridge` `2.13.0` + `cargo-ndk` `4.1.2`
 - **Arquitecturas Android soportadas:** `armeabi-v7a` (32 bits móvil) y `arm64-v8a` (64 bits móvil) — sin arquitecturas de PC (`x86` / `x86_64`)
 - **Gradle / AGP / Kotlin:** `gradlew 9.9.4` · `AGP 9.1.1` · `Kotlin 2.5.0`
-- **Android mínimo / objetivo:** `minSdk 24` (Android 7.0) · `targetSdk 36` · `NDK 27.0.12077973`
+- **Android mínimo / objetivo / compilación:** `minSdk 24` (Android 7.0) · `targetSdk 36` · `compileSdk 37` · `NDK 28.2.13676358`
 
 ## Estructura del proyecto
 

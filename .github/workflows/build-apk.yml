@@ -63,10 +63,10 @@ jobs:
           restore-keys: |
             pub-${{ runner.os }}-
 
-      - name: Instalar Android NDK 27
+      - name: Instalar Android SDK API 37 y NDK 28
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;27.0.12077973"
+          packages: "platform-tools platforms;android-36 platforms;android-37.0 build-tools;36.0.0 ndk;28.2.13676358"
 
       - name: Instalar Rust 1.100.1 solo para móvil (32 y 64 bits ARM)
         uses: dtolnay/rust-toolchain@stable
@@ -125,7 +125,7 @@ jobs:
       - name: Compilar librarchiver_core.so en Debug (solo ARM 32 y 64 bits)
         working-directory: rust
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
         run: |
           cargo ndk \
             -t armeabi-v7a \
