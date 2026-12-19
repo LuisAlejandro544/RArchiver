@@ -24,11 +24,9 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-
-        ndk {
-            // Soporte explícito solo para móviles ARM de 32 y 64 bits (sin PC x86/x86_64).
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
-        }
+        // No definir ndk.abiFilters aquí porque entra en conflicto con --split-per-abi;
+        // las arquitecturas móviles ARM (armeabi-v7a y arm64-v8a) se controlan mediante
+        // cargo-ndk y --target-platform=android-arm,android-arm64 en el workflow.
     }
 
     packaging {
