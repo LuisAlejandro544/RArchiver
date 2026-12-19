@@ -1,4 +1,4 @@
-/// Barra horizontal de ruta (breadcrumbs) para saltar rápido entre carpetas padre.
+/// Barra horizontal de ruta (breadcrumbs) compacta para saltar entre carpetas padre.
 library;
 
 import 'package:flutter/material.dart';
@@ -21,20 +21,22 @@ class BreadcrumbBar extends StatelessWidget {
         .where((s) => s.isNotEmpty)
         .toList();
 
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+    return SizedBox(
+      height: 36,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         itemCount: segments.length + 1,
-        separatorBuilder: (_, _) => const Icon(
+        separatorBuilder: (_, _) => Icon(
           Icons.chevron_right_rounded,
-          size: 18,
+          size: 16,
+          color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
         ),
         itemBuilder: (context, index) {
           if (index == 0) {
             return _SegmentChip(
               label: '/',
+              isRoot: true,
               isLast: segments.isEmpty,
               onTap: () => onSegmentTap('/'),
             );
@@ -57,34 +59,46 @@ class _SegmentChip extends StatelessWidget {
     required this.label,
     required this.isLast,
     required this.onTap,
+    this.isRoot = false,
   });
 
   final String label;
   final bool isLast;
+  final bool isRoot;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
           decoration: BoxDecoration(
             color: isLast
-                ? AppPalette.rustPrimary.withValues(alpha: 0.2)
+                ? AppPalette.rustPrimary.withValues(alpha: 0.16)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isLast ? FontWeight.w700 : FontWeight.w500,
-              color: isLast ? AppPalette.rustBright : null,
-            ),
-          ),
+          child: isRoot
+              ? Icon(
+                  Icons.smartphone_rounded,
+                  size: 15,
+                  color: isLast
+                      ? AppPalette.rustBright
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                )
+              : Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isLast ? FontWeight.w700 : FontWeight.w500,
+                    color: isLast
+                        ? AppPalette.rustBright
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
         ),
       ),
     );

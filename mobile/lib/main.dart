@@ -7,9 +7,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rarchiver/core/router/app_router.dart';
+import 'package:rarchiver/core/services/incoming_intent_service.dart';
 import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/state/settings_provider.dart';
+import 'package:rarchiver/widgets/debug_monitor_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,11 +19,29 @@ Future<void> main() async {
   runApp(const ProviderScope(child: RArchiverApp()));
 }
 
-class RArchiverApp extends ConsumerWidget {
+class RArchiverApp extends ConsumerStatefulWidget {
   const RArchiverApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RArchiverApp> createState() => _RArchiverAppState();
+}
+
+class _RArchiverAppState extends ConsumerState<RArchiverApp> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      IncomingIntentService.initialize(
+        onArchiveReceived: (path) {
+          if (!mounted) return;
+          ref.read(appRouterProvider).push('/archive', extra: path);
+        },
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final settings = ref.watch(settingsProvider);
 
@@ -32,6 +52,14 @@ class RArchiverApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       themeMode: settings.themeMode,
       routerConfig: router,
+      builder: (context, child) {
+        return Stack(
+          children: [
+            if (child != null) child,
+            if (settings.showDebugMonitor) const DebugMonitorOverlay(),
+          ],
+        );
+      },
     );
   }
 }

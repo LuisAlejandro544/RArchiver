@@ -8,10 +8,15 @@ pub mod archive_ops;
 pub mod error;
 pub mod fs_ops;
 pub mod hash_ops;
+pub mod metrics_ops;
 pub mod models;
 pub mod storage_ops;
+pub mod text_ops;
 
 pub mod api;
+
+#[global_allocator]
+static GLOBAL_ALLOCATOR: metrics_ops::TrackingAllocator = metrics_ops::TrackingAllocator;
 
 // El archivo `frb_generated.rs` se genera automáticamente durante el pipeline
 // de GitHub Actions con `flutter_rust_bridge_codegen generate` (v2.13.0).

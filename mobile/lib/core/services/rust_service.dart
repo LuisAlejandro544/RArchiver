@@ -124,4 +124,53 @@ class RustService {
   }) {
     return bridge.apiAnalyzeStorage(rootPath: rootPath, topN: topN);
   }
+
+  static Future<rust.TextFileChunk> readTextChunk({
+    required String filePath,
+    int offset = 0,
+    int maxBytes = 128 * 1024,
+  }) {
+    return bridge.apiReadTextChunk(
+      filePath: filePath,
+      offset: BigInt.from(offset),
+      maxBytes: maxBytes,
+    );
+  }
+
+  static Future<List<rust.TextSearchHit>> searchTextInFile({
+    required String filePath,
+    required String query,
+    int maxResults = 100,
+  }) {
+    return bridge.apiSearchTextInFile(
+      filePath: filePath,
+      query: query,
+      maxResults: maxResults,
+    );
+  }
+
+  static Future<rust.TextFileChunk> readArchiveTextPreview({
+    required String archivePath,
+    required String entryPath,
+    String? password,
+    int maxBytes = 256 * 1024,
+  }) {
+    return bridge.apiReadArchiveTextPreview(
+      archivePath: archivePath,
+      entryPath: entryPath,
+      password: password,
+      maxBytes: maxBytes,
+    );
+  }
+
+  static Future<rust.TextSaveReport> saveTextFile({
+    required String filePath,
+    required String content,
+  }) {
+    return bridge.apiSaveTextFile(filePath: filePath, content: content);
+  }
+
+  static Future<rust.RuntimeMetrics> getRuntimeMetrics() {
+    return bridge.apiGetRuntimeMetrics();
+  }
 }

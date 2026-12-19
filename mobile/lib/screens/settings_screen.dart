@@ -132,6 +132,23 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
+          const _SectionHeader('Herramientas de desarrollo'),
+          Card(
+            child: SwitchListTile(
+              value: settings.showDebugMonitor,
+              activeThumbColor: AppPalette.rustPrimary,
+              secondary: const Icon(
+                Icons.speed_rounded,
+                color: AppPalette.rustBright,
+              ),
+              title: const Text('Burbuja de rendimiento (Debug)'),
+              subtitle: const Text(
+                'Muestra FPS, latencia y memoria de Rust, RAM de la app y RAM libre/total del teléfono',
+              ),
+              onChanged: notifier.setShowDebugMonitor,
+            ),
+          ),
+          const SizedBox(height: 16),
           const _SectionHeader('Motor nativo'),
           Card(
             child: Padding(

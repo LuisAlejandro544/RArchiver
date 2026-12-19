@@ -39,8 +39,15 @@ pub fn categorize_extension(ext: &str, is_dir: bool) -> FileCategory {
     }
 }
 
-/// Construye un `FileEntry` a partir de una ruta existente en disco.
+/// Construye un `FileEntry` a partir de una ruta existente en disco,
+/// calculando el conteo de elementos hijos en carpetas.
 pub fn build_file_entry(path: &Path) -> RResult<FileEntry> {
+    build_file_entry_with_count(path, true)
+}
+
+/// Construye un `FileEntry` permitiendo omitir el conteo recursivo de hijos
+/// (`fs::read_dir`) en listados masivos para evitar bloqueos de E/S en móvil.
+pub fn build_file_entry_with_count(path: &Path, count_children: bool) -> RResult<FileEntry> {
     let symlink_meta = fs::symlink_metadata(path)?;
     let is_symlink = symlink_meta.file_type().is_symlink();
     // Si es un enlace simbólico roto, conservamos sus metadatos propios sin fallar.
@@ -69,7 +76,7 @@ pub fn build_file_entry(path: &Path) -> RResult<FileEntry> {
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
 
-    let item_count = if is_dir {
+    let item_count = if is_dir && count_children {
         fs::read_dir(path)
             .ok()
             .map(|iter| iter.filter_map(Result::ok).count() as u64)
@@ -112,7 +119,8 @@ pub fn list_directory(dir_path: &str, options: &ListOptions) -> RResult<Vec<File
             continue;
         };
         let path = dir_entry.path();
-        let Ok(entry) = build_file_entry(&path) else {
+        // Omitimos contar hijos de cada subcarpeta aquí para mantener el listado fluido en flash móvil.
+        let Ok(entry) = build_file_entry_with_count(&path, false) else {
             continue;
         };
         if !options.show_hidden && entry.is_hidden {
@@ -292,6 +300,12 @@ pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
             .file_name()
             .ok_or_else(|| RArchiverError::InvalidInput("Ruta de origen inválida".to_string()))?;
         let target: PathBuf = destination.join(file_name);
+
+        if src.is_dir() && target.starts_with(src) {
+            return Err(RArchiverError::InvalidInput(
+                "No se puede mover una carpeta dentro de sí misma".to_string(),
+            ));
+        }
 
         if target.exists() {
             if !overwrite {

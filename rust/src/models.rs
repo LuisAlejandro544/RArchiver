@@ -160,3 +160,52 @@ pub struct EngineInfo {
     pub rust_target_arch: String,
     pub supported_formats: Vec<String>,
 }
+
+/// Bloque de texto leído en streaming desde disco o desde un archivo comprimido.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextFileChunk {
+    pub source_label: String,
+    pub content: String,
+    pub encoding: String,
+    pub line_ending: String,
+    pub is_binary: bool,
+    pub is_truncated: bool,
+    pub is_editable: bool,
+    pub start_offset: u64,
+    pub end_offset: u64,
+    pub total_size_bytes: u64,
+    pub start_line_number: u64,
+    pub line_count: u64,
+    pub has_more: bool,
+    pub has_previous: bool,
+}
+
+/// Coincidencia individual encontrada por el buscador streaming en Rust.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextSearchHit {
+    pub line_number: u64,
+    pub byte_offset: u64,
+    pub preview: String,
+}
+
+/// Resultado de guardar de forma atómica un archivo de texto editado.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextSaveReport {
+    pub output_path: String,
+    pub bytes_written: u64,
+    pub line_count: u64,
+}
+
+/// Métricas en tiempo real del núcleo Rust, del proceso y de la RAM del teléfono.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeMetrics {
+    pub rust_allocated_bytes: u64,
+    pub rust_peak_bytes: u64,
+    pub rust_live_allocations: u64,
+    pub process_rss_bytes: u64,
+    pub process_threads: u32,
+    pub system_ram_total_bytes: u64,
+    pub system_ram_available_bytes: u64,
+    pub cpu_cores: u32,
+    pub rust_target_arch: String,
+}

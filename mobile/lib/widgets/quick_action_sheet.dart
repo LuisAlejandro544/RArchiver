@@ -12,6 +12,7 @@ class QuickActionSheet extends StatelessWidget {
     required this.entry,
     required this.isBookmarked,
     required this.onOpen,
+    required this.onViewAsText,
     required this.onInspectArchive,
     required this.onCompress,
     required this.onHash,
@@ -27,6 +28,7 @@ class QuickActionSheet extends StatelessWidget {
   final rust.FileEntry entry;
   final bool isBookmarked;
   final VoidCallback onOpen;
+  final VoidCallback onViewAsText;
   final VoidCallback onInspectArchive;
   final VoidCallback onCompress;
   final VoidCallback onHash;
@@ -85,7 +87,7 @@ class QuickActionSheet extends StatelessWidget {
                       ),
                       Text(
                         entry.isDir
-                            ? 'Carpeta · ${entry.itemCount ?? 0} elementos'
+                            ? formatItemCount(entry.itemCount?.toInt())
                             : formatBytes(entry.sizeBytes.toInt()),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
@@ -102,6 +104,13 @@ class QuickActionSheet extends StatelessWidget {
                 label: 'Ver contenido / Extraer',
                 color: AppPalette.rustBright,
                 onTap: onInspectArchive,
+              ),
+            if (!entry.isDir)
+              _ActionRow(
+                icon: Icons.article_outlined,
+                label: 'Ver como texto (visor nativo)',
+                color: AppPalette.code,
+                onTap: onViewAsText,
               ),
             _ActionRow(
               icon: entry.isDir ? Icons.folder_open_rounded : Icons.open_in_new_rounded,
@@ -171,7 +180,7 @@ class _ActionRow extends StatelessWidget {
       ),
       onTap: () {
         Navigator.of(context).pop();
-        onTap();
+        WidgetsBinding.instance.addPostFrameCallback((_) => onTap());
       },
     );
   }

@@ -41,4 +41,30 @@ void main() {
       expect(formatExtension(rust.ArchiveFormat.tarZst), '.tar.zst');
     });
   });
+
+  group('formatItemCount', () {
+    test('usa singular, plural y texto genérico correctamente', () {
+      expect(formatItemCount(null), 'Carpeta');
+      expect(formatItemCount(0), '0 elementos');
+      expect(formatItemCount(1), '1 elemento');
+      expect(formatItemCount(24), '24 elementos');
+    });
+  });
+
+  group('isTextFileName', () {
+    test('detecta archivos de texto, configuración y código', () {
+      expect(isTextFileName('notas.txt'), isTrue);
+      expect(isTextFileName('README.md'), isTrue);
+      expect(isTextFileName('config.json'), isTrue);
+      expect(isTextFileName('main.rs'), isTrue);
+      expect(isTextFileName('Dockerfile'), isTrue);
+      expect(isTextFileName('.gitignore'), isTrue);
+    });
+
+    test('descarta binarios y multimedia', () {
+      expect(isTextFileName('foto.png'), isFalse);
+      expect(isTextFileName('video.mp4'), isFalse);
+      expect(isTextFileName('respaldo.zip'), isFalse);
+    });
+  });
 }

@@ -26,6 +26,7 @@ class AppSettingsState {
       '/storage/emulated/0/Documents',
       '/storage/emulated/0/Pictures',
     ],
+    this.showDebugMonitor = false,
   });
 
   final ThemeMode themeMode;
@@ -37,6 +38,7 @@ class AppSettingsState {
   final rust.ArchiveFormat defaultFormat;
   final int defaultCompressionLevel;
   final List<String> bookmarks;
+  final bool showDebugMonitor;
 
   rust.ListOptions get listOptions => rust.ListOptions(
         showHidden: showHidden,
@@ -55,6 +57,7 @@ class AppSettingsState {
     rust.ArchiveFormat? defaultFormat,
     int? defaultCompressionLevel,
     List<String>? bookmarks,
+    bool? showDebugMonitor,
   }) {
     return AppSettingsState(
       themeMode: themeMode ?? this.themeMode,
@@ -67,6 +70,7 @@ class AppSettingsState {
       defaultCompressionLevel:
           defaultCompressionLevel ?? this.defaultCompressionLevel,
       bookmarks: bookmarks ?? this.bookmarks,
+      showDebugMonitor: showDebugMonitor ?? this.showDebugMonitor,
     );
   }
 }
@@ -79,6 +83,7 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
   static const _kFormat = 'default_format';
   static const _kLevel = 'default_level';
   static const _kBookmarks = 'bookmarks';
+  static const _kDebugMonitor = 'show_debug_monitor';
 
   @override
   AppSettingsState build() {
@@ -88,6 +93,7 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
 
   Future<void> _hydrate() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!ref.mounted) return;
     final themeIdx = prefs.getInt(_kTheme) ?? ThemeMode.dark.index;
     final viewIdx = prefs.getInt(_kView) ?? ViewMode.list.index;
     final formatIdx = prefs.getInt(_kFormat) ?? rust.ArchiveFormat.zip.index;
@@ -101,6 +107,7 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
           .ArchiveFormat.values[formatIdx.clamp(0, rust.ArchiveFormat.values.length - 1)],
       defaultCompressionLevel: prefs.getInt(_kLevel) ?? 6,
       bookmarks: prefs.getStringList(_kBookmarks) ?? state.bookmarks,
+      showDebugMonitor: prefs.getBool(_kDebugMonitor) ?? false,
     );
   }
 
@@ -156,6 +163,12 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
     state = state.copyWith(bookmarks: current);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_kBookmarks, current);
+  }
+
+  Future<void> setShowDebugMonitor(bool value) async {
+    state = state.copyWith(showDebugMonitor: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kDebugMonitor, value);
   }
 }
 

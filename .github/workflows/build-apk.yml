@@ -1,12 +1,12 @@
 # Pipeline de compilación en la nube para RArchiver (solo arquitecturas móviles ARM).
 # Descarga el proyecto completo, cachea Rust/Cargo/Flutter/Gradle, descarga
 # dependencias, ejecuta pruebas unitarias de Rust y Flutter/Dart, genera el
-# wrapper oficial gradlew 9.9.4 y compila únicamente 2 APKs en modo Debug:
-# - RArchiver-arm64-v8a-debug.apk   (64 bits móvil)
-# - RArchiver-armeabi-v7a-debug.apk (32 bits móvil)
-# No incluye arquitecturas de PC (x86 / x86_64).
+# wrapper oficial gradlew 9.9.4 y compila únicamente 2 APKs en modo Release optimizado:
+# - RArchiver-arm64-v8a-release.apk   (64 bits móvil)
+# - RArchiver-armeabi-v7a-release.apk (32 bits móvil)
+# No incluye arquitecturas de PC (x86 / x86_64) ni el peso de Hot Reload/JIT.
 
-name: Build RArchiver Debug APKs
+name: Build RArchiver Release APKs
 
 on:
   push:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-debug-apks:
+  build-release-apks:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -122,7 +122,7 @@ jobs:
           cargo test --features frb_generated
           cargo clean
 
-      - name: Compilar librarchiver_core.so en Debug (solo ARM 32 y 64 bits)
+      - name: Compilar librarchiver_core.so en Release (solo ARM 32 y 64 bits)
         working-directory: rust
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
@@ -131,7 +131,7 @@ jobs:
             -t armeabi-v7a \
             -t arm64-v8a \
             -o ../mobile/android/app/src/main/jniLibs \
-            build --features frb_generated
+            build --release --features frb_generated
 
       - name: Descargar dependencias, analizar y ejecutar tests de Flutter + Dart
         working-directory: mobile
@@ -147,20 +147,20 @@ jobs:
           chmod +x gradlew
           ./gradlew --version
 
-      - name: Compilar 2 APKs Debug divididos (64 bits y 32 bits ARM)
+      - name: Compilar 2 APKs Release divididos (64 bits y 32 bits ARM)
         working-directory: mobile
         run: |
-          flutter build apk --debug --split-per-abi --target-platform=android-arm,android-arm64
+          flutter build apk --release --split-per-abi --target-platform=android-arm,android-arm64
           mkdir -p out-apks
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk out-apks/RArchiver-arm64-v8a-debug.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk out-apks/RArchiver-armeabi-v7a-debug.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out-apks/RArchiver-arm64-v8a-release.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out-apks/RArchiver-armeabi-v7a-release.apk
           ls -lh out-apks/
 
-      - name: Subir únicamente los 2 APKs Debug (64 y 32 bits)
+      - name: Subir únicamente los 2 APKs Release (64 y 32 bits)
         uses: actions/upload-artifact@v4
         with:
-          name: RArchiver-Debug-APKs
+          name: RArchiver-Release-APKs
           path: |
-            mobile/out-apks/RArchiver-arm64-v8a-debug.apk
-            mobile/out-apks/RArchiver-armeabi-v7a-debug.apk
+            mobile/out-apks/RArchiver-arm64-v8a-release.apk
+            mobile/out-apks/RArchiver-armeabi-v7a-release.apk
           retention-days: 30

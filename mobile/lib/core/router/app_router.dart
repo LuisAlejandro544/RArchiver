@@ -1,10 +1,11 @@
 /// Enrutador multipantalla de RArchiver usando `go_router`.
 ///
-/// Cada apartado principal y herramienta especializada (visor de comprimidos,
-/// creador de archivos, verificador de hashes y ajustes) cuenta con su propia
-/// pantalla dedicada para evitar mezclar controles en una sola vista.
+/// Usa un `rootNavigatorKey` explícito y `StatefulShellRoute.indexedStack` para
+/// evitar errores de ciclo de vida (`_dependents.isEmpty`) al cambiar de pestaña
+/// o abrir pantallas dedicadas (visor de comprimidos, compresor, hashes y ajustes).
 library;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rarchiver/screens/archive_viewer_screen.dart';
@@ -16,33 +17,56 @@ import 'package:rarchiver/screens/home_shell.dart';
 import 'package:rarchiver/screens/settings_screen.dart';
 import 'package:rarchiver/screens/storage_screen.dart';
 import 'package:rarchiver/screens/tasks_screen.dart';
+import 'package:rarchiver/screens/text_viewer_screen.dart';
+
+final GlobalKey<NavigatorState> rootNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'root');
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/explorer',
     routes: [
-      ShellRoute(
-        builder: (context, state, child) => HomeShell(child: child),
-        routes: [
-          GoRoute(
-            path: '/explorer',
-            builder: (context, state) => const ExplorerScreen(),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            HomeShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/explorer',
+                builder: (context, state) => const ExplorerScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: '/storage',
-            builder: (context, state) => const StorageScreen(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/storage',
+                builder: (context, state) => const StorageScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: '/bookmarks',
-            builder: (context, state) => const BookmarksScreen(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/bookmarks',
+                builder: (context, state) => const BookmarksScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: '/tasks',
-            builder: (context, state) => const TasksScreen(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/tasks',
+                builder: (context, state) => const TasksScreen(),
+              ),
+            ],
           ),
         ],
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: '/archive',
         builder: (context, state) {
           final path = state.extra as String? ?? '';
@@ -50,6 +74,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: '/compress',
         builder: (context, state) {
           final paths = (state.extra as List<String>?) ?? const [];
@@ -57,6 +82,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: '/hash',
         builder: (context, state) {
           final path = state.extra as String? ?? '';
@@ -64,8 +90,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/text-viewer',
+        builder: (context, state) {
+          final args = state.extra is TextViewerArgs
+              ? state.extra as TextViewerArgs
+              : TextViewerArgs(filePath: state.extra as String?);
+          return TextViewerScreen(args: args);
+        },
       ),
     ],
   );

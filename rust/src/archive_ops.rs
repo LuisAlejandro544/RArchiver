@@ -19,7 +19,10 @@ use bzip2::Compression as BzCompression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression as GzCompression;
-use sevenz_rust2::{Archive as SevenZArchive, Password};
+use sevenz_rust2::{
+    encoder_options, Archive as SevenZArchive, ArchiveEntry as SevenZArchiveEntry, ArchiveReader,
+    ArchiveWriter, Password,
+};
 use tar::{Archive as TarArchive, Builder as TarBuilder};
 use walkdir::WalkDir;
 use xz2::read::XzDecoder;
@@ -143,13 +146,31 @@ fn inspect_zip(path: &Path) -> RResult<(Vec<ArchiveEntry>, bool)> {
     Ok((entries, any_encrypted))
 }
 
+/// Convierte errores de `sevenz-rust2` en errores tipados amigables para la UI.
+fn map_sevenz_error(err: sevenz_rust2::Error) -> RArchiverError {
+    let msg = err.to_string();
+    let lower = msg.to_lowercase();
+    if lower.contains("passwordrequired")
+        || lower.contains("maybebadpassword")
+        || lower.contains("password")
+    {
+        RArchiverError::InvalidPassword
+    } else {
+        RArchiverError::SevenZ(msg)
+    }
+}
+
 fn inspect_sevenz(path: &Path, password: Option<&str>) -> RResult<(Vec<ArchiveEntry>, bool)> {
     let pwd: Password = password.unwrap_or("").into();
-    let archive = SevenZArchive::open_with_password(path, &pwd)
-        .map_err(|e| RArchiverError::SevenZ(e.to_string()))?;
+    let archive = SevenZArchive::open_with_password(path, &pwd).map_err(map_sevenz_error)?;
 
     let mut entries = Vec::with_capacity(archive.files.len());
-    for file in &archive.files {
+    let mut any_encrypted = false;
+
+    for (index, file) in archive.files.iter().enumerate() {
+        let encrypted = archive.is_file_encrypted(index);
+        any_encrypted |= encrypted;
+
         let full_path = file.name().to_string();
         let display_name = Path::new(&full_path)
             .file_name()
@@ -162,12 +183,12 @@ fn inspect_sevenz(path: &Path, password: Option<&str>) -> RResult<(Vec<ArchiveEn
             is_dir: file.is_directory(),
             uncompressed_size: file.size(),
             compressed_size: file.compressed_size,
-            encrypted: password.is_some(),
+            encrypted,
             crc32: if file.has_crc { Some(file.crc as u32) } else { None },
         });
     }
 
-    Ok((entries, password.is_some()))
+    Ok((entries, any_encrypted))
 }
 
 fn inspect_tar_reader<R: Read>(reader: R) -> RResult<(Vec<ArchiveEntry>, bool)> {
@@ -218,7 +239,9 @@ pub fn extract_archive(
         ArchiveFormat::Zip => {
             extract_zip(path, dest, password.as_deref(), selected_entries.as_deref())?
         }
-        ArchiveFormat::SevenZ => extract_sevenz(path, dest, password.as_deref())?,
+        ArchiveFormat::SevenZ => {
+            extract_sevenz(path, dest, password.as_deref(), selected_entries.as_deref())?
+        }
         ArchiveFormat::Tar => extract_tar(
             BufReader::new(File::open(path)?),
             dest,
@@ -309,24 +332,81 @@ fn extract_zip(
     Ok((processed, total_bytes, skipped))
 }
 
-fn extract_sevenz(path: &Path, dest: &Path, password: Option<&str>) -> RResult<(u64, u64, u64)> {
-    if let Some(pwd) = password {
-        sevenz_rust2::decompress_file_with_password(path, dest, pwd.into())
-            .map_err(|e| RArchiverError::SevenZ(e.to_string()))?;
-    } else {
-        sevenz_rust2::decompress_file(path, dest)
-            .map_err(|e| RArchiverError::SevenZ(e.to_string()))?;
+fn extract_sevenz(
+    path: &Path,
+    dest: &Path,
+    password: Option<&str>,
+    selected: Option<&[String]>,
+) -> RResult<(u64, u64, u64)> {
+    let pwd: Password = password.unwrap_or("").into();
+    let file = File::open(path)?;
+    let mut reader = ArchiveReader::new(file, pwd).map_err(map_sevenz_error)?;
+
+    let mut processed = 0u64;
+    let mut total_bytes = 0u64;
+    let mut skipped = 0u64;
+    let mut closure_error: Option<RArchiverError> = None;
+
+    let iter_result = reader.for_each_entries(|entry, data_reader| {
+        if closure_error.is_some() {
+            return Ok(false);
+        }
+
+        let raw_name = entry.name();
+        if !should_extract(raw_name, selected) {
+            skipped += 1;
+            return Ok(true);
+        }
+
+        let target = match safe_join_path(dest, raw_name) {
+            Ok(p) => p,
+            Err(err) => {
+                closure_error = Some(err);
+                return Ok(false);
+            }
+        };
+
+        if entry.is_directory() {
+            if let Err(err) = fs::create_dir_all(&target) {
+                closure_error = Some(RArchiverError::Io(err));
+                return Ok(false);
+            }
+        } else {
+            if let Some(parent) = target.parent() {
+                if let Err(err) = fs::create_dir_all(parent) {
+                    closure_error = Some(RArchiverError::Io(err));
+                    return Ok(false);
+                }
+            }
+            let out_file = match File::create(&target) {
+                Ok(f) => f,
+                Err(err) => {
+                    closure_error = Some(RArchiverError::Io(err));
+                    return Ok(false);
+                }
+            };
+            let mut out = BufWriter::new(out_file);
+            match io::copy(data_reader, &mut out).and_then(|bytes| out.flush().map(|_| bytes)) {
+                Ok(bytes) => {
+                    total_bytes = total_bytes.saturating_add(bytes);
+                }
+                Err(err) => {
+                    closure_error = Some(RArchiverError::Io(err));
+                    return Ok(false);
+                }
+            }
+        }
+
+        processed += 1;
+        Ok(true)
+    });
+
+    if let Some(err) = closure_error {
+        return Err(err);
     }
 
-    let mut count = 0u64;
-    let mut bytes = 0u64;
-    for item in WalkDir::new(dest).into_iter().filter_map(Result::ok) {
-        if item.file_type().is_file() {
-            count += 1;
-            bytes = bytes.saturating_add(item.metadata().map(|m| m.len()).unwrap_or(0));
-        }
-    }
-    Ok((count, bytes, 0))
+    iter_result.map_err(map_sevenz_error)?;
+    Ok((processed, total_bytes, skipped))
 }
 
 fn extract_tar<R: Read>(
@@ -382,7 +462,7 @@ pub fn compress_entries(request: &CompressRequest) -> RResult<OperationReport> {
 
     let (processed_items, total_bytes) = match request.format {
         ArchiveFormat::Zip => compress_zip(request, out_path, level)?,
-        ArchiveFormat::SevenZ => compress_sevenz(request, out_path)?,
+        ArchiveFormat::SevenZ => compress_sevenz(request, out_path, level)?,
         ArchiveFormat::Tar => {
             let file = BufWriter::new(File::create(out_path)?);
             compress_tar(file, &request.source_paths)?
@@ -474,49 +554,64 @@ fn compress_zip(request: &CompressRequest, out_path: &Path, level: u8) -> RResul
     Ok((processed, total_bytes))
 }
 
-fn compress_sevenz(request: &CompressRequest, out_path: &Path) -> RResult<(u64, u64)> {
-    // `sevenz-rust2` comprime un origen único de forma directa. Si el usuario
-    // selecciona varias rutas, preparamos un staging temporal limpio.
-    let mut temp_staging = None;
-    let source_root: PathBuf = if request.source_paths.len() == 1 {
-        PathBuf::from(&request.source_paths[0])
-    } else {
-        let staging = std::env::temp_dir().join(format!("rarchiver_{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&staging)?;
-        crate::fs_ops::copy_entries(
-            &request.source_paths,
-            staging.to_str().unwrap_or_default(),
-            true,
-        )?;
-        temp_staging = Some(staging.clone());
-        staging
-    };
+fn compress_sevenz(request: &CompressRequest, out_path: &Path, level: u8) -> RResult<(u64, u64)> {
+    // Escribimos directamente cada ruta en el ArchiveWriter sin copiar archivos a un staging temporal.
+    let mut writer = ArchiveWriter::create(out_path).map_err(map_sevenz_error)?;
 
-    let result = if let Some(pwd) = request.password.as_deref()
+    let mut methods = Vec::with_capacity(2);
+    if let Some(pwd) = request.password.as_deref()
         && !pwd.is_empty()
     {
-        sevenz_rust2::compress_to_path_encrypted(&source_root, out_path, pwd.into())
-    } else {
-        sevenz_rust2::compress_to_path(&source_root, out_path)
-    };
-
-    if let Some(staging) = temp_staging {
-        let _ = fs::remove_dir_all(staging);
+        methods.push(encoder_options::AesEncoderOptions::new(pwd.into()).into());
     }
+    methods.push(encoder_options::Lzma2Options::from_level(level.min(9) as u32).into());
+    writer.set_content_methods(methods);
 
-    result.map_err(|e| RArchiverError::SevenZ(e.to_string()))?;
+    let mut processed = 0u64;
+    let mut total_bytes = 0u64;
 
-    let mut count = 0u64;
-    let mut bytes = 0u64;
     for raw in &request.source_paths {
-        for item in WalkDir::new(raw).into_iter().filter_map(Result::ok) {
-            if item.file_type().is_file() {
-                count += 1;
-                bytes = bytes.saturating_add(item.metadata().map(|m| m.len()).unwrap_or(0));
+        let src = Path::new(raw);
+        if !src.exists() {
+            return Err(RArchiverError::NotFound(raw.clone()));
+        }
+        let base_parent = src.parent().unwrap_or_else(|| Path::new(""));
+
+        for entry in WalkDir::new(src).into_iter().filter_map(Result::ok) {
+            let path = entry.path();
+            let rel = path
+                .strip_prefix(base_parent)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/");
+
+            if rel.is_empty() {
+                continue;
+            }
+
+            let sz_entry = SevenZArchiveEntry::from_path(path, rel);
+            if path.is_dir() {
+                writer
+                    .push_archive_entry(sz_entry, None::<File>)
+                    .map_err(map_sevenz_error)?;
+            } else {
+                let file_len = fs::metadata(path)?.len();
+                let reader = if file_len == 0 {
+                    None
+                } else {
+                    Some(File::open(path)?)
+                };
+                writer
+                    .push_archive_entry(sz_entry, reader)
+                    .map_err(map_sevenz_error)?;
+                processed += 1;
+                total_bytes = total_bytes.saturating_add(file_len);
             }
         }
     }
-    Ok((count, bytes))
+
+    writer.finish().map_err(map_sevenz_error)?;
+    Ok((processed, total_bytes))
 }
 
 fn compress_tar<W: Write>(writer: W, source_paths: &[String]) -> RResult<(u64, u64)> {
@@ -551,6 +646,148 @@ fn compress_tar<W: Write>(writer: W, source_paths: &[String]) -> RResult<(u64, u
 
     builder.finish()?;
     Ok((processed, total_bytes))
+}
+
+/// Lee hasta `max_bytes` de una entrada puntual dentro de un archivo comprimido
+/// sin extraer todo el contenedor a disco (útil para el visor nativo de texto).
+pub fn read_archive_entry_preview(
+    archive_path: &str,
+    entry_path: &str,
+    password: Option<&str>,
+    max_bytes: usize,
+) -> RResult<(Vec<u8>, u64, bool)> {
+    let path = Path::new(archive_path);
+    if !path.exists() {
+        return Err(RArchiverError::NotFound(archive_path.to_string()));
+    }
+    let format = detect_archive_format(archive_path)
+        .ok_or_else(|| RArchiverError::UnsupportedFormat(archive_path.to_string()))?;
+    let wanted = entry_path.replace('\\', "/");
+
+    match format {
+        ArchiveFormat::Zip => {
+            let file = File::open(path)?;
+            let mut archive = ZipArchive::new(file)?;
+            for i in 0..archive.len() {
+                let mut entry = if let Some(pwd) = password
+                    && !pwd.is_empty()
+                {
+                    archive
+                        .by_index_decrypt(i, pwd.as_bytes())
+                        .map_err(|_| RArchiverError::InvalidPassword)?
+                } else {
+                    archive.by_index(i)?
+                };
+                if entry.name()?.replace('\\', "/") == wanted {
+                    if entry.is_dir() {
+                        return Err(RArchiverError::InvalidInput(
+                            "La entrada seleccionada es una carpeta".to_string(),
+                        ));
+                    }
+                    let total_size = entry.size();
+                    let (buf, truncated) = read_limited(&mut entry, max_bytes)?;
+                    return Ok((buf, total_size, truncated || total_size > buf.len() as u64));
+                }
+            }
+            Err(RArchiverError::NotFound(entry_path.to_string()))
+        }
+        ArchiveFormat::SevenZ => {
+            let pwd: Password = password.unwrap_or("").into();
+            let file = File::open(path)?;
+            let mut reader = ArchiveReader::new(file, pwd).map_err(map_sevenz_error)?;
+            let mut found: Option<(Vec<u8>, u64, bool)> = None;
+            let mut closure_error: Option<RArchiverError> = None;
+
+            let iter_result = reader.for_each_entries(|entry, data_reader| {
+                if found.is_some() || closure_error.is_some() {
+                    return Ok(false);
+                }
+                if entry.name().replace('\\', "/") == wanted {
+                    if entry.is_directory() {
+                        closure_error = Some(RArchiverError::InvalidInput(
+                            "La entrada seleccionada es una carpeta".to_string(),
+                        ));
+                        return Ok(false);
+                    }
+                    let total_size = entry.size();
+                    match read_limited(data_reader, max_bytes) {
+                        Ok((buf, truncated)) => {
+                            let is_trunc = truncated || total_size > buf.len() as u64;
+                            found = Some((buf, total_size, is_trunc));
+                        }
+                        Err(err) => {
+                            closure_error = Some(RArchiverError::Io(err));
+                        }
+                    }
+                    return Ok(false);
+                }
+                Ok(true)
+            });
+
+            if let Some(err) = closure_error {
+                return Err(err);
+            }
+            if let Some(res) = found {
+                return Ok(res);
+            }
+            iter_result.map_err(map_sevenz_error)?;
+            Err(RArchiverError::NotFound(entry_path.to_string()))
+        }
+        ArchiveFormat::Tar => read_tar_entry_preview(BufReader::new(File::open(path)?), &wanted, max_bytes),
+        ArchiveFormat::TarGz => read_tar_entry_preview(
+            GzDecoder::new(BufReader::new(File::open(path)?)),
+            &wanted,
+            max_bytes,
+        ),
+        ArchiveFormat::TarBz2 => read_tar_entry_preview(
+            BzDecoder::new(BufReader::new(File::open(path)?)),
+            &wanted,
+            max_bytes,
+        ),
+        ArchiveFormat::TarXz => read_tar_entry_preview(
+            XzDecoder::new(BufReader::new(File::open(path)?)),
+            &wanted,
+            max_bytes,
+        ),
+        ArchiveFormat::TarZst => {
+            let decoder = ZstdDecoder::new(BufReader::new(File::open(path)?))?;
+            read_tar_entry_preview(decoder, &wanted, max_bytes)
+        }
+    }
+}
+
+fn read_tar_entry_preview<R: Read>(
+    reader: R,
+    wanted: &str,
+    max_bytes: usize,
+) -> RResult<(Vec<u8>, u64, bool)> {
+    let mut archive = TarArchive::new(reader);
+    for item in archive.entries()? {
+        let mut entry = item?;
+        let name = entry.path()?.to_string_lossy().replace('\\', "/");
+        if name == wanted {
+            if entry.header().entry_type().is_dir() {
+                return Err(RArchiverError::InvalidInput(
+                    "La entrada seleccionada es una carpeta".to_string(),
+                ));
+            }
+            let total_size = entry.header().size()?;
+            let (buf, truncated) = read_limited(&mut entry, max_bytes)?;
+            return Ok((buf, total_size, truncated || total_size > buf.len() as u64));
+        }
+    }
+    Err(RArchiverError::NotFound(wanted.to_string()))
+}
+
+fn read_limited<R: Read + ?Sized>(reader: &mut R, max_bytes: usize) -> io::Result<(Vec<u8>, bool)> {
+    let mut buf = Vec::with_capacity(max_bytes.min(64 * 1024));
+    reader.take((max_bytes as u64) + 1).read_to_end(&mut buf)?;
+    if buf.len() > max_bytes {
+        buf.truncate(max_bytes);
+        Ok((buf, true))
+    } else {
+        Ok((buf, false))
+    }
 }
 
 #[cfg(test)]
@@ -635,5 +872,63 @@ mod tests {
         )
         .expect("extraer tar.gz");
         assert!(out_dir.join("datos.json").exists());
+    }
+
+    #[test]
+    fn sevenz_multiorigen_detecta_cifrado_y_extrae_selectivamente() {
+        let dir = tempdir().expect("tempdir");
+        let file_a = dir.path().join("uno.txt");
+        let file_b = dir.path().join("dos.txt");
+        fs::write(&file_a, b"Contenido uno").expect("write a");
+        fs::write(&file_b, b"Contenido dos").expect("write b");
+
+        let plain_path = dir.path().join("plano.7z");
+        let enc_path = dir.path().join("cifrado.7z");
+        let out_dir = dir.path().join("out_7z");
+
+        compress_entries(&CompressRequest {
+            source_paths: vec![
+                file_a.to_string_lossy().to_string(),
+                file_b.to_string_lossy().to_string(),
+            ],
+            output_path: plain_path.to_string_lossy().to_string(),
+            format: ArchiveFormat::SevenZ,
+            compression_level: 5,
+            password: None,
+        })
+        .expect("comprimir 7z plano");
+
+        let plain_summary = inspect_archive(plain_path.to_str().expect("utf8"), None)
+            .expect("inspeccionar 7z plano");
+        assert!(!plain_summary.is_encrypted);
+        assert_eq!(plain_summary.total_entries, 2);
+
+        let report = extract_archive(
+            plain_path.to_str().expect("utf8"),
+            out_dir.to_str().expect("utf8"),
+            None,
+            Some(vec!["uno.txt".to_string()]),
+        )
+        .expect("extraer selectivo 7z");
+        assert_eq!(report.processed_items, 1);
+        assert_eq!(report.skipped_items, 1);
+        assert!(out_dir.join("uno.txt").exists());
+        assert!(!out_dir.join("dos.txt").exists());
+
+        compress_entries(&CompressRequest {
+            source_paths: vec![file_a.to_string_lossy().to_string()],
+            output_path: enc_path.to_string_lossy().to_string(),
+            format: ArchiveFormat::SevenZ,
+            compression_level: 3,
+            password: Some("clave7z".to_string()),
+        })
+        .expect("comprimir 7z cifrado");
+
+        let enc_summary = inspect_archive(
+            enc_path.to_str().expect("utf8"),
+            Some("clave7z".to_string()),
+        )
+        .expect("inspeccionar 7z cifrado");
+        assert!(enc_summary.is_encrypted);
     }
 }

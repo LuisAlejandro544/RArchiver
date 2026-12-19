@@ -172,3 +172,39 @@ bool isArchiveFileName(String name) {
       lower.endsWith('.apk') ||
       lower.endsWith('.jar');
 }
+
+/// Formatea correctamente el conteo de elementos de una carpeta en español.
+String formatItemCount(int? count) {
+  if (count == null) return 'Carpeta';
+  return count == 1 ? '1 elemento' : '$count elementos';
+}
+
+/// Determina si un archivo debería abrirse directamente en el visor nativo de texto.
+bool isTextFileName(String name) {
+  final lower = name.toLowerCase();
+  const exactNames = {
+    'makefile',
+    'dockerfile',
+    'license',
+    'readme',
+    'changelog',
+    'procfile',
+    '.gitignore',
+    '.gitattributes',
+    '.editorconfig',
+    '.env',
+  };
+  final baseName = lower.contains('/') ? lower.split('/').last : lower;
+  if (exactNames.contains(baseName)) return true;
+
+  const extensions = [
+    '.txt', '.md', '.log', '.json', '.yaml', '.yml', '.toml', '.xml',
+    '.csv', '.tsv', '.ini', '.cfg', '.conf', '.env', '.properties',
+    '.rs', '.dart', '.kt', '.kts', '.java', '.js', '.jsx', '.ts', '.tsx',
+    '.mjs', '.cjs', '.py', '.sh', '.bash', '.zsh', '.bat', '.cmd', '.ps1',
+    '.sql', '.html', '.htm', '.css', '.scss', '.sass', '.svg', '.c', '.cc',
+    '.cpp', '.h', '.hpp', '.go', '.rb', '.php', '.swift', '.gradle', '.pro',
+    '.lock', '.cmake', '.tex', '.srt', '.vtt',
+  ];
+  return extensions.any(lower.endsWith);
+}

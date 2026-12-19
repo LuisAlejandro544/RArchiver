@@ -7,10 +7,12 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarchiver/core/models/file_models.dart';
 import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
+import 'package:rarchiver/screens/text_viewer_screen.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
 import 'package:rarchiver/state/tasks_provider.dart';
 import 'package:rarchiver/widgets/confirm_dialogs.dart';
@@ -154,7 +156,36 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(_error!, textAlign: TextAlign.center),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        if (_error!.toLowerCase().contains('contraseña') ||
+                            _error!.toLowerCase().contains('password')) ...[
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppPalette.rustPrimary,
+                            ),
+                            onPressed: () async {
+                              final pwd = await showTextInputDialog(
+                                context,
+                                title: 'Contraseña del archivo',
+                                hintText: 'Clave AES-256 / 7Z',
+                                confirmLabel: 'Abrir',
+                                obscureText: true,
+                              );
+                              if (pwd != null) {
+                                _password = pwd;
+                                await _load();
+                              }
+                            },
+                            icon: const Icon(Icons.key_rounded),
+                            label: const Text('Introducir contraseña'),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 )
               : Column(
@@ -184,7 +215,7 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${summary!.totalEntries} elementos · ${ratio.clamp(0, 99).toStringAsFixed(1)}% ahorro',
+                                    '${formatItemCount(summary!.totalEntries.toInt())} · ${ratio.clamp(0, 99).toStringAsFixed(1)}% ahorro',
                                     style: const TextStyle(fontWeight: FontWeight.w700),
                                   ),
                                   const SizedBox(height: 2),
@@ -217,29 +248,83 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                         itemBuilder: (context, idx) {
                           final item = summary.entries[idx];
                           final checked = _selected.contains(item.path);
-                          return CheckboxListTile(
-                            value: checked,
-                            activeColor: AppPalette.rustPrimary,
-                            secondary: Icon(
-                              item.isDir
-                                  ? Icons.folder_rounded
-                                  : Icons.insert_drive_file_rounded,
-                              color: item.isDir ? AppPalette.folder : AppPalette.other,
+                          final canPreviewText = !item.isDir && isTextFileName(item.name);
+                          return ListTile(
+                            dense: true,
+                            leading: Checkbox(
+                              value: checked,
+                              activeColor: AppPalette.rustPrimary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              onChanged: (_) {
+                                setState(() {
+                                  if (!checked) {
+                                    _selected.add(item.path);
+                                  } else {
+                                    _selected.remove(item.path);
+                                  }
+                                });
+                              },
                             ),
-                            title: Text(item.path, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            title: Text(
+                              item.path,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w500),
+                            ),
                             subtitle: Text(
                               item.isDir
                                   ? 'Carpeta'
                                   : '${formatBytes(item.uncompressedSize.toInt())} → ${formatBytes(item.compressedSize.toInt())}',
                             ),
-                            onChanged: (_) {
-                              setState(() {
-                                if (!checked) {
-                                  _selected.add(item.path);
-                                } else {
-                                  _selected.remove(item.path);
-                                }
-                              });
+                            trailing: canPreviewText
+                                ? IconButton(
+                                    tooltip: 'Previsualizar texto',
+                                    icon: const Icon(
+                                      Icons.visibility_outlined,
+                                      size: 20,
+                                      color: AppPalette.code,
+                                    ),
+                                    onPressed: () => context.push(
+                                      '/text-viewer',
+                                      extra: TextViewerArgs(
+                                        archivePath: widget.archivePath,
+                                        archiveEntryPath: item.path,
+                                        password: _password,
+                                        displayName: item.name,
+                                      ),
+                                    ),
+                                  )
+                                : Icon(
+                                    item.isDir
+                                        ? Icons.folder_rounded
+                                        : Icons.insert_drive_file_rounded,
+                                    size: 18,
+                                    color: item.isDir
+                                        ? AppPalette.folder
+                                        : AppPalette.other,
+                                  ),
+                            onTap: () {
+                              if (canPreviewText) {
+                                context.push(
+                                  '/text-viewer',
+                                  extra: TextViewerArgs(
+                                    archivePath: widget.archivePath,
+                                    archiveEntryPath: item.path,
+                                    password: _password,
+                                    displayName: item.name,
+                                  ),
+                                );
+                              } else {
+                                setState(() {
+                                  if (!checked) {
+                                    _selected.add(item.path);
+                                  } else {
+                                    _selected.remove(item.path);
+                                  }
+                                });
+                              }
                             },
                           );
                         },

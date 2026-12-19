@@ -13,6 +13,7 @@ import 'package:rarchiver/core/models/file_models.dart';
 import 'package:rarchiver/core/services/permission_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
+import 'package:rarchiver/screens/text_viewer_screen.dart';
 import 'package:rarchiver/state/explorer_provider.dart';
 import 'package:rarchiver/state/settings_provider.dart';
 import 'package:rarchiver/widgets/breadcrumb_bar.dart';
@@ -28,13 +29,29 @@ class ExplorerScreen extends ConsumerStatefulWidget {
   ConsumerState<ExplorerScreen> createState() => _ExplorerScreenState();
 }
 
-class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
+class _ExplorerScreenState extends ConsumerState<ExplorerScreen>
+    with WidgetsBindingObserver {
   bool _hasPermission = true;
+  bool _checkingPermission = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(_bootstrap);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _recheckPermission();
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -43,6 +60,24 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
     setState(() => _hasPermission = granted);
     if (granted) {
       await ref.read(explorerProvider.notifier).refresh();
+    }
+  }
+
+  Future<void> _recheckPermission() async {
+    if (_checkingPermission) return;
+    _checkingPermission = true;
+    try {
+      final granted = await PermissionService.hasStoragePermission();
+      if (!mounted) return;
+      final wasGranted = _hasPermission;
+      if (granted != _hasPermission) {
+        setState(() => _hasPermission = granted);
+      }
+      if (granted && !wasGranted) {
+        await ref.read(explorerProvider.notifier).refresh();
+      }
+    } finally {
+      _checkingPermission = false;
     }
   }
 
@@ -63,6 +98,8 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
       explorer.navigateTo(entry.path);
     } else if (isArchiveFileName(entry.name)) {
       context.push('/archive', extra: entry.path);
+    } else if (isTextFileName(entry.name)) {
+      context.push('/text-viewer', extra: TextViewerArgs(filePath: entry.path));
     } else {
       OpenFilex.open(entry.path);
     }
@@ -75,11 +112,16 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
 
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => QuickActionSheet(
         entry: entry,
         isBookmarked: settings.bookmarks.contains(entry.path),
         onOpen: () => _openEntry(entry),
+        onViewAsText: () => context.push(
+          '/text-viewer',
+          extra: TextViewerArgs(filePath: entry.path),
+        ),
         onInspectArchive: () => context.push('/archive', extra: entry.path),
         onCompress: () => context.push('/compress', extra: [entry.path]),
         onHash: () => context.push('/hash', extra: entry.path),
@@ -121,6 +163,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
 
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -176,6 +219,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
 
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -242,14 +286,23 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
       appBar: AppBar(
         title: state.hasSelection
             ? Text('${state.selectedPaths.length} seleccionado(s)')
-            : const Row(
+            : Row(
                 children: [
-                  Icon(Icons.folder_zip_rounded, color: AppPalette.rustBright),
-                  SizedBox(width: 8),
-                  Text(
-                    'RArchiver',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: AppPalette.rustPrimary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.folder_zip_rounded,
+                      color: AppPalette.rustBright,
+                      size: 18,
+                    ),
                   ),
+                  const SizedBox(width: 10),
+                  const Text('RArchiver'),
                 ],
               ),
         leading: state.hasSelection
@@ -337,42 +390,116 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
           ? _PermissionBanner(onGrant: _requestPermission)
           : Column(
               children: [
-                // Barra de pestañas multipropósito
+                // Barra de pestañas moderna y compacta (sin checkmark pesado)
                 SizedBox(
-                  height: 44,
+                  height: 38,
                   child: ListView.builder(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
                     itemCount: state.tabs.length + 1,
                     itemBuilder: (context, idx) {
                       if (idx == state.tabs.length) {
-                        return IconButton(
-                          tooltip: 'Nueva pestaña',
-                          onPressed: explorer.openNewTab,
-                          icon: const Icon(Icons.add_rounded, size: 20),
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 2),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: explorer.openNewTab,
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: Theme.of(context).dividerColor,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 18,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         );
                       }
                       final tab = state.tabs[idx];
                       final active = idx == state.activeTabIndex;
                       return Padding(
+                        key: ValueKey(tab.id),
                         padding: const EdgeInsets.only(right: 6),
-                        child: InputChip(
-                          selected: active,
-                          selectedColor: AppPalette.rustPrimary.withValues(alpha: 0.25),
-                          label: Text(tab.label),
-                          onPressed: () => explorer.switchTab(idx),
-                          onDeleted: state.tabs.length > 1
-                              ? () => explorer.closeTab(idx)
-                              : null,
+                        child: Material(
+                          color: active
+                              ? AppPalette.rustPrimary.withValues(alpha: 0.16)
+                              : Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => explorer.switchTab(idx),
+                            child: Container(
+                              padding: EdgeInsets.only(
+                                left: 12,
+                                right: state.tabs.length > 1 ? 6 : 12,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: active
+                                      ? AppPalette.rustBright.withValues(alpha: 0.45)
+                                      : Theme.of(context).dividerColor,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    tab.label,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: active
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: active
+                                          ? AppPalette.rustBright
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                    ),
+                                  ),
+                                  if (state.tabs.length > 1) ...[
+                                    const SizedBox(width: 4),
+                                    GestureDetector(
+                                      onTap: () => explorer.closeTab(idx),
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 14,
+                                        color: active
+                                            ? AppPalette.rustBright
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       );
                     },
                   ),
                 ),
+                const SizedBox(height: 2),
                 BreadcrumbBar(
                   currentPath: state.currentPath,
                   onSegmentTap: explorer.navigateTo,
                 ),
+                const SizedBox(height: 4),
+                const Divider(height: 1),
                 if (state.isSearching)
                   Container(
                     width: double.infinity,
@@ -505,10 +632,10 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
               ],
             ),
       floatingActionButton: _hasPermission
-          ? FloatingActionButton.extended(
+          ? FloatingActionButton(
+              tooltip: 'Nueva acción',
               onPressed: _showFabMenu,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Acción'),
+              child: const Icon(Icons.add_rounded, size: 26),
             )
           : null,
     );

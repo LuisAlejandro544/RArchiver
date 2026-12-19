@@ -7,11 +7,13 @@
 use crate::archive_ops;
 use crate::fs_ops;
 use crate::hash_ops;
+use crate::metrics_ops;
 use crate::models::{
     ArchiveSummary, CompressRequest, EngineInfo, FileEntry, FileHashReport, ListOptions,
-    OperationReport, StorageAnalysis,
+    OperationReport, RuntimeMetrics, StorageAnalysis, TextFileChunk, TextSaveReport, TextSearchHit,
 };
 use crate::storage_ops;
+use crate::text_ops;
 
 /// Inicialización básica recomendada por `flutter_rust_bridge`.
 #[flutter_rust_bridge::frb(init)]
@@ -119,4 +121,44 @@ pub fn api_compute_file_hashes(file_path: String) -> Result<FileHashReport, Stri
 /// Analiza el almacenamiento por categorías y lista los archivos más grandes.
 pub fn api_analyze_storage(root_path: String, top_n: u32) -> Result<StorageAnalysis, String> {
     storage_ops::analyze_storage(&root_path, top_n as usize).map_err(|e| e.to_string())
+}
+
+/// Lee una ventana paginada de texto de un archivo local sin saturar la RAM móvil.
+pub fn api_read_text_chunk(
+    file_path: String,
+    offset: u64,
+    max_bytes: u32,
+) -> Result<TextFileChunk, String> {
+    text_ops::read_text_chunk(&file_path, offset, max_bytes as usize).map_err(|e| e.to_string())
+}
+
+/// Busca texto en streaming dentro de un archivo local y devuelve líneas coincidentes.
+pub fn api_search_text_in_file(
+    file_path: String,
+    query: String,
+    max_results: u32,
+) -> Result<Vec<TextSearchHit>, String> {
+    text_ops::search_text_in_file(&file_path, &query, max_results as usize)
+        .map_err(|e| e.to_string())
+}
+
+/// Previsualiza un archivo de texto dentro de un ZIP, 7Z o TAR sin extraerlo.
+pub fn api_read_archive_text_preview(
+    archive_path: String,
+    entry_path: String,
+    password: Option<String>,
+    max_bytes: u32,
+) -> Result<TextFileChunk, String> {
+    text_ops::read_archive_text_preview(&archive_path, &entry_path, password, max_bytes as usize)
+        .map_err(|e| e.to_string())
+}
+
+/// Guarda cambios de un archivo de texto mediante escritura atómica.
+pub fn api_save_text_file(file_path: String, content: String) -> Result<TextSaveReport, String> {
+    text_ops::save_text_file(&file_path, &content).map_err(|e| e.to_string())
+}
+
+/// Devuelve métricas reales de memoria de Rust, RSS del proceso y RAM del dispositivo.
+pub fn api_get_runtime_metrics() -> Result<RuntimeMetrics, String> {
+    Ok(metrics_ops::get_runtime_metrics())
 }
