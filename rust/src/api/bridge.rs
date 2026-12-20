@@ -50,6 +50,11 @@ pub fn api_create_directory(parent_path: String, folder_name: String) -> Result<
     fs_ops::create_directory(&parent_path, &folder_name).map_err(|e| e.to_string())
 }
 
+/// Crea un archivo vacío nuevo dentro de `parent_path` sin sobrescribir existentes.
+pub fn api_create_file(parent_path: String, file_name: String) -> Result<FileEntry, String> {
+    fs_ops::create_file(&parent_path, &file_name).map_err(|e| e.to_string())
+}
+
 /// Renombra un archivo o carpeta.
 pub fn api_rename_entry(path: String, new_name: String) -> Result<FileEntry, String> {
     fs_ops::rename_entry(&path, &new_name).map_err(|e| e.to_string())
@@ -103,9 +108,16 @@ pub fn api_extract_archive(
     dest_dir: String,
     password: Option<String>,
     selected_entries: Option<Vec<String>>,
+    overwrite: bool,
 ) -> Result<OperationReport, String> {
-    archive_ops::extract_archive(&archive_path, &dest_dir, password, selected_entries)
-        .map_err(|e| e.to_string())
+    archive_ops::extract_archive(
+        &archive_path,
+        &dest_dir,
+        password,
+        selected_entries,
+        overwrite,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// Crea un archivo comprimido nuevo en el formato elegido.
@@ -151,6 +163,31 @@ pub fn api_read_archive_text_preview(
 ) -> Result<TextFileChunk, String> {
     text_ops::read_archive_text_preview(&archive_path, &entry_path, password, max_bytes as usize)
         .map_err(|e| e.to_string())
+}
+
+/// Previsualiza un archivo binario (por ejemplo una imagen) dentro de un ZIP, 7Z o TAR
+/// sin extraerlo a disco, limitado a un máximo seguro (12 MB) para proteger la RAM móvil.
+pub fn api_read_archive_binary_preview(
+    archive_path: String,
+    entry_path: String,
+    password: Option<String>,
+    max_bytes: u32,
+) -> Result<Vec<u8>, String> {
+    let safe_limit = (max_bytes as usize).clamp(1, 12 * 1024 * 1024);
+    let (bytes, total_size, truncated) = archive_ops::read_archive_entry_preview(
+        &archive_path,
+        &entry_path,
+        password.as_deref(),
+        safe_limit,
+    )
+    .map_err(|e| e.to_string())?;
+    if truncated {
+        return Err(format!(
+            "El archivo es demasiado grande para vista previa directa ({} bytes, límite {} bytes). Extráelo para abrirlo.",
+            total_size, safe_limit
+        ));
+    }
+    Ok(bytes)
 }
 
 /// Guarda cambios de un archivo de texto mediante escritura atómica.

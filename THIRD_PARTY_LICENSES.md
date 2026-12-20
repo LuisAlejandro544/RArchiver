@@ -39,6 +39,7 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | `path_provider` | `^2.1.5` | BSD-3-Clause |
 | `open_filex` | `^5.0.0` | BSD-3-Clause |
 | `share_plus` | `^13.1.0` | BSD-3-Clause |
+| `audioplayers` | `^6.8.1` | MIT |
 | `device_info_plus` | `^13.3.0` | BSD-3-Clause |
 | `shared_preferences` | `^2.5.6` | BSD-3-Clause |
 | `path` | `^1.9.1` | BSD-3-Clause |

@@ -25,7 +25,8 @@ Documento de referencia rápida para que cualquier sesión de IA entienda el est
 
 - `u64` en Rust → `BigInt` en Dart (usar `BigInt.from(x)` al enviar y `.toInt()` al formatear).
 - `u32` en Rust → `int` en Dart.
-- `snake_case` en `rust/src/api/bridge.rs` → `camelCase` en `bridge.dart`.
+- `Result<Vec<u8>, String>` en Rust → `Future<Uint8List>` en Dart (usado en `api_read_archive_binary_preview`).
+- `snake_case` en `rust/src/api/bridge.rs` → `camelCase` en `bridge.dart` (ej. `api_create_file`, `api_read_archive_binary_preview`).
 - Convención: las funciones pesadas en `bridge.rs` devuelven `Result<T, String>` y corren en el thread pool de FRB (no bloquear el hilo UI).
 
 ## Detalles de APIs de crates verificados
@@ -37,12 +38,16 @@ Documento de referencia rápida para que cualquier sesión de IA entienda el est
   - `ArchiveWriter::create` + `set_content_methods` (`encoder_options::AesEncoderOptions`, `Lzma2Options::from_level`) + `push_archive_entry(entry, Option<File>)`.
   - Usar `R: Read + ?Sized` en helpers como `read_limited` porque `data_reader` puede ser `&mut dyn Read`.
   - Mapear errores de contraseña mediante inspección de string (`map_sevenz_error`) en vez de destructurar variantes frágiles.
+- **`audioplayers = "^6.8.1"` (Dart/Android, MIT):** `AudioPlayer`, `DeviceFileSource`, `ReleaseMode.stop`/`loop`, `setPlaybackRate`; requiere Dart `>=3.6.0`, Flutter `>=3.27.0` y Android `minSdk >=16` (compatible con `minSdk = 24`).
+- **`.rar` (`rars = "0.13.4"`, Apache-2.0) — NO integrado aún:** investigado como crate pura en Rust, pero no se añadió a `Cargo.toml` porque no hay `cargo` en este entorno y las búsquedas resumidas no permiten verificar firmas exactas de `rars::Builder` / metadatos sin riesgo de romper GitHub Actions.
 - **Global allocator (`metrics_ops.rs`):** `TrackingAllocator` envuelve `std::alloc::System` con `AtomicUsize` (`Relaxed`), sin asignaciones ni panics internos; compatible con 32 y 64 bits.
 
 ## Decisiones de arquitectura y estabilidad recientes
 
-- **Fix `_dependents.isEmpty`:** `rootNavigatorKey` explícito, `parentNavigatorKey: rootNavigatorKey` en rutas full-screen (`/archive`, `/compress`, `/hash`, `/settings`, `/text-viewer`), `StatefulShellRoute.indexedStack` en `HomeShell`, `PopScope` solo en `HomeShell`, `useRootNavigator: true` en diálogos/sheets, `TextEditingController` liberado en `State.dispose()` (`_TextInputDialog`), y guarda `if (!ref.mounted) return;` tras `await` en providers.
-- **Fix race condition en `ACTION_VIEW`:** `MainActivity.kt` copia `content://` en hilo secundario y coordina con `flutterReady` para no perder archivos grandes en arranque en frío.
+- **Fix `_dependents.isEmpty`:** `rootNavigatorKey` explícito, `parentNavigatorKey: rootNavigatorKey` en rutas full-screen (`/archive`, `/compress`, `/hash`, `/settings`, `/text-viewer`, `/image-viewer`, `/audio-viewer`), `StatefulShellRoute.indexedStack` en `HomeShell`, `PopScope` solo en `HomeShell`, `useRootNavigator: true` en diálogos/sheets, `TextEditingController` liberado en `State.dispose()` (`_TextInputDialog`), y guarda `if (!ref.mounted) return;` tras `await` en providers.
+- **Seguridad de E/S y conflictos:** `create_file` valida nombres (`validate_entry_name`) y usa `create_new(true)`. `move_entries` solo cae a copia+borrado en `ErrorKind::CrossesDevices`. `copyEntries`, `moveEntries` y `extractArchive` usan `overwrite = false` por defecto y disparan `showOverwriteConfirmDialog` ante `AlreadyExists`. `archive_ops.rs` propaga errores de `WalkDir`, limpia archivos parciales ante fallo y clasifica errores reales de contraseña ZIP (`map_zip_decrypt_error`). `archiveBaseName` evita nombres erróneos al extraer `.tar.*`.
+- **Fix race condition y fuga de caché en `ACTION_VIEW`:** `MainActivity.kt` copia `content://` de forma atómica (`.tmp` → rename) en hilo secundario, coordina con `flutterReady` y ejecuta `cleanupIncomingCache` (borra `.tmp` >10 min, archivos >24 h, tope 10 archivos / 256 MB).
+- **Visores multimedia nativos:** `image_viewer_screen.dart` (`cacheWidth: 2048`, zoom/rotación/hermanas y preview en memoria hasta 12 MB) y `audio_viewer_screen.dart` (`audioplayers`, limpieza de carpeta temporal `rarchiver_audio_preview/` en `dispose()`).
 - **Overlay sin `SYSTEM_ALERT_WINDOW`:** `DebugMonitorOverlay` vive dentro del `Stack` de `MaterialApp.router.builder`. Por no tener `Overlay` ancestro allí, usar `Semantics` en lugar de `Tooltip` para evitar `No Overlay widget found`.
 - **Rendimiento de explorador:** `list_directory` llama a `build_file_entry_with_count(&path, false)` para evitar `fs::read_dir` eager por cada subcarpeta.
 - **Estilo visual actual:** obsidiana/grafito (`#0A0C10`, `#11151D`, `#171C26`, borde `#232B39`) con acento cobre Rust (`#EA580C` / `#FF8347`), filas planas sin dobles bordes con separadores finos, pestañas compactas sin checkmark, FAB compacto (`+`), `formatItemCount` para pluralización en español.

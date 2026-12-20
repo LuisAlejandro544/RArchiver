@@ -9,11 +9,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rarchiver/screens/archive_viewer_screen.dart';
+import 'package:rarchiver/screens/audio_viewer_screen.dart';
 import 'package:rarchiver/screens/bookmarks_screen.dart';
 import 'package:rarchiver/screens/compress_screen.dart';
 import 'package:rarchiver/screens/explorer_screen.dart';
 import 'package:rarchiver/screens/hash_screen.dart';
 import 'package:rarchiver/screens/home_shell.dart';
+import 'package:rarchiver/screens/image_viewer_screen.dart';
 import 'package:rarchiver/screens/settings_screen.dart';
 import 'package:rarchiver/screens/storage_screen.dart';
 import 'package:rarchiver/screens/tasks_screen.dart';
@@ -102,6 +104,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ? state.extra as TextViewerArgs
               : TextViewerArgs(filePath: state.extra as String?);
           return TextViewerScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/image-viewer',
+        builder: (context, state) {
+          final args = state.extra is ImageViewerArgs
+              ? state.extra as ImageViewerArgs
+              : ImageViewerArgs(filePath: state.extra as String?);
+          return ImageViewerScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/audio-viewer',
+        builder: (context, state) {
+          final args = state.extra is AudioViewerArgs
+              ? state.extra as AudioViewerArgs
+              : AudioViewerArgs(filePath: state.extra as String?);
+          return AudioViewerScreen(args: args);
         },
       ),
     ],

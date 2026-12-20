@@ -116,6 +116,33 @@ Future<bool> showDeleteConfirmDialog(
   return ok ?? false;
 }
 
+Future<bool> showOverwriteConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppPalette.rustPrimary),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Sobrescribir'),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
 Future<void> showFilePropertiesDialog(
   BuildContext context,
   rust.FileEntry entry,

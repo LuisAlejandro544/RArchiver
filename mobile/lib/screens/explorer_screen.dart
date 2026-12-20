@@ -13,6 +13,8 @@ import 'package:rarchiver/core/models/file_models.dart';
 import 'package:rarchiver/core/services/permission_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
+import 'package:rarchiver/screens/audio_viewer_screen.dart';
+import 'package:rarchiver/screens/image_viewer_screen.dart';
 import 'package:rarchiver/screens/text_viewer_screen.dart';
 import 'package:rarchiver/state/explorer_provider.dart';
 import 'package:rarchiver/state/settings_provider.dart';
@@ -92,12 +94,42 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen>
     }
   }
 
+  void _openImageViewer(rust.FileEntry entry) {
+    final siblings = ref
+        .read(explorerProvider)
+        .entries
+        .where((e) => !e.isDir && isImageFileName(e.name))
+        .map((e) => e.path)
+        .toList();
+    context.push(
+      '/image-viewer',
+      extra: ImageViewerArgs(filePath: entry.path, siblingPaths: siblings),
+    );
+  }
+
+  void _openAudioViewer(rust.FileEntry entry) {
+    final siblings = ref
+        .read(explorerProvider)
+        .entries
+        .where((e) => !e.isDir && isAudioFileName(e.name))
+        .map((e) => e.path)
+        .toList();
+    context.push(
+      '/audio-viewer',
+      extra: AudioViewerArgs(filePath: entry.path, siblingPaths: siblings),
+    );
+  }
+
   void _openEntry(rust.FileEntry entry) {
     final explorer = ref.read(explorerProvider.notifier);
     if (entry.isDir) {
       explorer.navigateTo(entry.path);
     } else if (isArchiveFileName(entry.name)) {
       context.push('/archive', extra: entry.path);
+    } else if (isImageFileName(entry.name)) {
+      _openImageViewer(entry);
+    } else if (isAudioFileName(entry.name)) {
+      _openAudioViewer(entry);
     } else if (isTextFileName(entry.name)) {
       context.push('/text-viewer', extra: TextViewerArgs(filePath: entry.path));
     } else {
@@ -122,6 +154,8 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen>
           '/text-viewer',
           extra: TextViewerArgs(filePath: entry.path),
         ),
+        onViewImage: () => _openImageViewer(entry),
+        onPlayAudio: () => _openAudioViewer(entry),
         onInspectArchive: () => context.push('/archive', extra: entry.path),
         onCompress: () => context.push('/compress', extra: [entry.path]),
         onHash: () => context.push('/hash', extra: entry.path),
@@ -213,6 +247,22 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen>
     );
   }
 
+  Future<void> _handlePaste() async {
+    final explorer = ref.read(explorerProvider.notifier);
+    final result = await explorer.pasteClipboard(overwrite: false);
+    if (!mounted || result != PasteResult.conflict) return;
+
+    final confirm = await showOverwriteConfirmDialog(
+      context,
+      title: 'Archivo existente',
+      message:
+          'Ya existe un archivo o carpeta con el mismo nombre en esta ubicación. ¿Deseas sobrescribirlo?',
+    );
+    if (confirm && mounted) {
+      await explorer.pasteClipboard(overwrite: true);
+    }
+  }
+
   void _showFabMenu() {
     final explorer = ref.read(explorerProvider.notifier);
     final current = ref.read(explorerProvider).currentPath;
@@ -242,6 +292,41 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen>
                     confirmLabel: 'Crear',
                   );
                   if (name != null) await explorer.createFolder(name);
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppPalette.document,
+                  child: Icon(Icons.note_add_rounded, color: Colors.white),
+                ),
+                title: const Text('Nuevo archivo'),
+                subtitle: const Text('Crea cualquier extensión (.txt, .json, .md, etc.)'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final name = await showTextInputDialog(
+                    context,
+                    title: 'Crear archivo',
+                    hintText: 'Ej: notas.txt, config.json, datos.bin',
+                    confirmLabel: 'Crear',
+                  );
+                  if (name == null) return;
+                  final created = await explorer.createFile(name);
+                  if (!mounted || created == null) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Archivo creado: ${created.name}'),
+                      action: SnackBarAction(
+                        label: 'Abrir',
+                        onPressed: () {
+                          if (!mounted) return;
+                          context.push(
+                            '/text-viewer',
+                            extra: TextViewerArgs(filePath: created.path),
+                          );
+                        },
+                      ),
+                    ),
+                  );
                 },
               ),
               ListTile(
@@ -552,7 +637,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen>
                           style: FilledButton.styleFrom(
                             backgroundColor: AppPalette.rustPrimary,
                           ),
-                          onPressed: explorer.pasteClipboard,
+                          onPressed: _handlePaste,
                           child: const Text('Pegar aquí'),
                         ),
                       ],

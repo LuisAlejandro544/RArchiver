@@ -13,6 +13,8 @@ import 'package:rarchiver/src/rust/models.dart' as rust;
 import 'package:rarchiver/state/settings_provider.dart';
 import 'package:rarchiver/state/tasks_provider.dart';
 
+enum PasteResult { success, conflict, error }
+
 class ExplorerTab {
   const ExplorerTab({
     required this.id,
@@ -99,6 +101,7 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
     try {
       final options = ref.read(settingsProvider).listOptions;
       final result = await RustService.listDirectory(target, options);
+      if (!ref.mounted) return;
       state = state.copyWith(
         entries: result,
         isLoading: false,
@@ -106,6 +109,7 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
         searchQuery: '',
       );
     } catch (err) {
+      if (!ref.mounted) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: err.toString(),
@@ -195,9 +199,9 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
     state = state.copyWith(clearClipboard: true);
   }
 
-  Future<void> pasteClipboard() async {
+  Future<PasteResult> pasteClipboard({bool overwrite = false}) async {
     final clip = state.clipboard;
-    if (clip == null || clip.paths.isEmpty) return;
+    if (clip == null || clip.paths.isEmpty) return PasteResult.error;
     final tasks = ref.read(tasksProvider.notifier);
     final label = clip.mode == ClipboardMode.copy ? 'Copiar' : 'Mover';
     final taskId = tasks.startTask(
@@ -207,34 +211,70 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
     final sw = Stopwatch()..start();
     try {
       if (clip.mode == ClipboardMode.copy) {
-        await RustService.copyEntries(clip.paths, state.currentPath);
+        await RustService.copyEntries(
+          clip.paths,
+          state.currentPath,
+          overwrite: overwrite,
+        );
       } else {
-        await RustService.moveEntries(clip.paths, state.currentPath);
+        await RustService.moveEntries(
+          clip.paths,
+          state.currentPath,
+          overwrite: overwrite,
+        );
+        if (!ref.mounted) return PasteResult.success;
         state = state.copyWith(clearClipboard: true);
       }
       sw.stop();
       tasks.completeTask(taskId, durationMs: sw.elapsedMilliseconds);
+      if (!ref.mounted) return PasteResult.success;
       await refresh();
+      return PasteResult.success;
     } catch (err) {
       tasks.failTask(taskId, err.toString());
+      if (!ref.mounted) return PasteResult.error;
+      if (isAlreadyExistsError(err)) {
+        state = state.copyWith(errorMessage: err.toString());
+        return PasteResult.conflict;
+      }
+      state = state.copyWith(errorMessage: err.toString());
+      return PasteResult.error;
+    }
+  }
+
+  /// Crea una carpeta y navega inmediatamente a su interior.
+  Future<void> createFolder(String name) async {
+    try {
+      final created = await RustService.createDirectory(state.currentPath, name);
+      if (!ref.mounted) return;
+      await navigateTo(created.path);
+    } catch (err) {
+      if (!ref.mounted) return;
       state = state.copyWith(errorMessage: err.toString());
     }
   }
 
-  Future<void> createFolder(String name) async {
+  /// Crea un archivo vacío (cualquier extensión) y actualiza el listado actual.
+  Future<rust.FileEntry?> createFile(String name) async {
     try {
-      await RustService.createDirectory(state.currentPath, name);
+      final created = await RustService.createFile(state.currentPath, name);
+      if (!ref.mounted) return created;
       await refresh();
+      return created;
     } catch (err) {
+      if (!ref.mounted) return null;
       state = state.copyWith(errorMessage: err.toString());
+      return null;
     }
   }
 
   Future<void> rename(String path, String newName) async {
     try {
       await RustService.renameEntry(path, newName);
+      if (!ref.mounted) return;
       await refresh();
     } catch (err) {
+      if (!ref.mounted) return;
       state = state.copyWith(errorMessage: err.toString());
     }
   }
@@ -250,10 +290,12 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
       await RustService.deleteEntries(paths);
       sw.stop();
       tasks.completeTask(taskId, durationMs: sw.elapsedMilliseconds);
+      if (!ref.mounted) return;
       state = state.copyWith(selectedPaths: const {});
       await refresh();
     } catch (err) {
       tasks.failTask(taskId, err.toString());
+      if (!ref.mounted) return;
       state = state.copyWith(errorMessage: err.toString());
     }
   }
@@ -276,8 +318,10 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
         query: query.trim(),
         includeHidden: includeHidden,
       );
+      if (!ref.mounted) return;
       state = state.copyWith(entries: hits, isLoading: false);
     } catch (err) {
+      if (!ref.mounted) return;
       state = state.copyWith(isLoading: false, errorMessage: err.toString());
     }
   }

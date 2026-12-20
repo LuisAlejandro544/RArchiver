@@ -160,6 +160,16 @@ fn map_sevenz_error(err: sevenz_rust2::Error) -> RArchiverError {
     }
 }
 
+/// Distingue errores reales de contraseña de otros fallos de lectura/corrupción en ZIP.
+fn map_zip_decrypt_error(err: zip::result::ZipError) -> RArchiverError {
+    let lower = err.to_string().to_lowercase();
+    if lower.contains("password") || lower.contains("decrypt") {
+        RArchiverError::InvalidPassword
+    } else {
+        RArchiverError::Zip(err)
+    }
+}
+
 fn inspect_sevenz(path: &Path, password: Option<&str>) -> RResult<(Vec<ArchiveEntry>, bool)> {
     let pwd: Password = password.unwrap_or("").into();
     let archive = SevenZArchive::open_with_password(path, &pwd).map_err(map_sevenz_error)?;
@@ -223,6 +233,7 @@ pub fn extract_archive(
     dest_dir: &str,
     password: Option<String>,
     selected_entries: Option<Vec<String>>,
+    overwrite: bool,
 ) -> RResult<OperationReport> {
     let started = Instant::now();
     let path = Path::new(archive_path);
@@ -236,35 +247,47 @@ pub fn extract_archive(
         .ok_or_else(|| RArchiverError::UnsupportedFormat(archive_path.to_string()))?;
 
     let (processed_items, total_bytes, skipped_items) = match format {
-        ArchiveFormat::Zip => {
-            extract_zip(path, dest, password.as_deref(), selected_entries.as_deref())?
-        }
-        ArchiveFormat::SevenZ => {
-            extract_sevenz(path, dest, password.as_deref(), selected_entries.as_deref())?
-        }
+        ArchiveFormat::Zip => extract_zip(
+            path,
+            dest,
+            password.as_deref(),
+            selected_entries.as_deref(),
+            overwrite,
+        )?,
+        ArchiveFormat::SevenZ => extract_sevenz(
+            path,
+            dest,
+            password.as_deref(),
+            selected_entries.as_deref(),
+            overwrite,
+        )?,
         ArchiveFormat::Tar => extract_tar(
             BufReader::new(File::open(path)?),
             dest,
             selected_entries.as_deref(),
+            overwrite,
         )?,
         ArchiveFormat::TarGz => extract_tar(
             GzDecoder::new(BufReader::new(File::open(path)?)),
             dest,
             selected_entries.as_deref(),
+            overwrite,
         )?,
         ArchiveFormat::TarBz2 => extract_tar(
             BzDecoder::new(BufReader::new(File::open(path)?)),
             dest,
             selected_entries.as_deref(),
+            overwrite,
         )?,
         ArchiveFormat::TarXz => extract_tar(
             XzDecoder::new(BufReader::new(File::open(path)?)),
             dest,
             selected_entries.as_deref(),
+            overwrite,
         )?,
         ArchiveFormat::TarZst => {
             let decoder = ZstdDecoder::new(BufReader::new(File::open(path)?))?;
-            extract_tar(decoder, dest, selected_entries.as_deref())?
+            extract_tar(decoder, dest, selected_entries.as_deref(), overwrite)?
         }
     };
 
@@ -292,6 +315,7 @@ fn extract_zip(
     dest: &Path,
     password: Option<&str>,
     selected: Option<&[String]>,
+    overwrite: bool,
 ) -> RResult<(u64, u64, u64)> {
     let file = File::open(path)?;
     let mut archive = ZipArchive::new(file)?;
@@ -300,12 +324,14 @@ fn extract_zip(
     let mut skipped = 0u64;
 
     for i in 0..archive.len() {
-        let mut entry = if let Some(pwd) = password {
+        let mut entry = if let Some(pwd) = password
+            && !pwd.is_empty()
+        {
             archive
                 .by_index_decrypt(i, pwd.as_bytes())
-                .map_err(|_| RArchiverError::InvalidPassword)?
+                .map_err(map_zip_decrypt_error)?
         } else {
-            archive.by_index(i)?
+            archive.by_index(i).map_err(map_zip_decrypt_error)?
         };
 
         let raw_name = entry.name()?.to_string();
@@ -318,6 +344,11 @@ fn extract_zip(
         if entry.is_dir() {
             fs::create_dir_all(&target)?;
         } else {
+            if target.exists() && !overwrite {
+                return Err(RArchiverError::AlreadyExists(
+                    target.to_string_lossy().to_string(),
+                ));
+            }
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
@@ -337,6 +368,7 @@ fn extract_sevenz(
     dest: &Path,
     password: Option<&str>,
     selected: Option<&[String]>,
+    overwrite: bool,
 ) -> RResult<(u64, u64, u64)> {
     let pwd: Password = password.unwrap_or("").into();
     let file = File::open(path)?;
@@ -372,6 +404,12 @@ fn extract_sevenz(
                 return Ok(false);
             }
         } else {
+            if target.exists() && !overwrite {
+                closure_error = Some(RArchiverError::AlreadyExists(
+                    target.to_string_lossy().to_string(),
+                ));
+                return Ok(false);
+            }
             if let Some(parent) = target.parent() {
                 if let Err(err) = fs::create_dir_all(parent) {
                     closure_error = Some(RArchiverError::Io(err));
@@ -413,6 +451,7 @@ fn extract_tar<R: Read>(
     reader: R,
     dest: &Path,
     selected: Option<&[String]>,
+    overwrite: bool,
 ) -> RResult<(u64, u64, u64)> {
     let mut archive = TarArchive::new(reader);
     let mut processed = 0u64;
@@ -430,6 +469,11 @@ fn extract_tar<R: Read>(
         if entry.header().entry_type().is_dir() {
             fs::create_dir_all(&target)?;
         } else {
+            if target.exists() && !overwrite {
+                return Err(RArchiverError::AlreadyExists(
+                    target.to_string_lossy().to_string(),
+                ));
+            }
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
@@ -460,37 +504,52 @@ pub fn compress_entries(request: &CompressRequest) -> RResult<OperationReport> {
 
     let level = request.compression_level.min(9);
 
-    let (processed_items, total_bytes) = match request.format {
-        ArchiveFormat::Zip => compress_zip(request, out_path, level)?,
-        ArchiveFormat::SevenZ => compress_sevenz(request, out_path, level)?,
-        ArchiveFormat::Tar => {
-            let file = BufWriter::new(File::create(out_path)?);
-            compress_tar(file, &request.source_paths)?
-        }
-        ArchiveFormat::TarGz => {
-            let enc = GzEncoder::new(
-                BufWriter::new(File::create(out_path)?),
-                GzCompression::new(level as u32),
-            );
-            compress_tar(enc, &request.source_paths)?
-        }
-        ArchiveFormat::TarBz2 => {
-            let enc = BzEncoder::new(
-                BufWriter::new(File::create(out_path)?),
-                BzCompression::new(level.clamp(1, 9) as u32),
-            );
-            compress_tar(enc, &request.source_paths)?
-        }
-        ArchiveFormat::TarXz => {
-            let enc = XzEncoder::new(BufWriter::new(File::create(out_path)?), level as u32);
-            compress_tar(enc, &request.source_paths)?
-        }
+    let existed_before = out_path.exists();
+    let result = match request.format {
+        ArchiveFormat::Zip => compress_zip(request, out_path, level),
+        ArchiveFormat::SevenZ => compress_sevenz(request, out_path, level),
+        ArchiveFormat::Tar => File::create(out_path)
+            .map(BufWriter::new)
+            .map_err(RArchiverError::Io)
+            .and_then(|file| compress_tar(file, &request.source_paths)),
+        ArchiveFormat::TarGz => File::create(out_path)
+            .map(|f| GzEncoder::new(BufWriter::new(f), GzCompression::new(level as u32)))
+            .map_err(RArchiverError::Io)
+            .and_then(|enc| compress_tar(enc, &request.source_paths)),
+        ArchiveFormat::TarBz2 => File::create(out_path)
+            .map(|f| {
+                BzEncoder::new(
+                    BufWriter::new(f),
+                    BzCompression::new(level.clamp(1, 9) as u32),
+                )
+            })
+            .map_err(RArchiverError::Io)
+            .and_then(|enc| compress_tar(enc, &request.source_paths)),
+        ArchiveFormat::TarXz => File::create(out_path)
+            .map(|f| XzEncoder::new(BufWriter::new(f), level as u32))
+            .map_err(RArchiverError::Io)
+            .and_then(|enc| compress_tar(enc, &request.source_paths)),
         ArchiveFormat::TarZst => {
             let zstd_level = (level as i32 * 2).clamp(1, 19);
-            let mut enc = ZstdEncoder::new(BufWriter::new(File::create(out_path)?), zstd_level)?;
-            let res = compress_tar(&mut enc, &request.source_paths)?;
-            enc.finish()?;
-            res
+            File::create(out_path)
+                .map_err(RArchiverError::Io)
+                .and_then(|f| {
+                    let mut enc = ZstdEncoder::new(BufWriter::new(f), zstd_level)?;
+                    let res = compress_tar(&mut enc, &request.source_paths)?;
+                    enc.finish()?;
+                    Ok(res)
+                })
+        }
+    };
+
+    let (processed_items, total_bytes) = match result {
+        Ok(stats) => stats,
+        Err(err) => {
+            // Evitamos dejar archivos comprimidos corruptos o incompletos si falla la operación.
+            if !existed_before && out_path.exists() {
+                let _ = fs::remove_file(out_path);
+            }
+            return Err(err);
         }
     };
 
@@ -530,7 +589,8 @@ fn compress_zip(request: &CompressRequest, out_path: &Path, level: u8) -> RResul
         }
         let base_parent = src.parent().unwrap_or_else(|| Path::new(""));
 
-        for entry in WalkDir::new(src).into_iter().filter_map(Result::ok) {
+        for item in WalkDir::new(src) {
+            let entry = item?;
             let path = entry.path();
             let rel = path
                 .strip_prefix(base_parent)
@@ -577,7 +637,8 @@ fn compress_sevenz(request: &CompressRequest, out_path: &Path, level: u8) -> RRe
         }
         let base_parent = src.parent().unwrap_or_else(|| Path::new(""));
 
-        for entry in WalkDir::new(src).into_iter().filter_map(Result::ok) {
+        for item in WalkDir::new(src) {
+            let entry = item?;
             let path = entry.path();
             let rel = path
                 .strip_prefix(base_parent)
@@ -630,11 +691,11 @@ fn compress_tar<W: Write>(writer: W, source_paths: &[String]) -> RResult<(u64, u
 
         if src.is_dir() {
             builder.append_dir_all(name, src)?;
-            for item in WalkDir::new(src).into_iter().filter_map(Result::ok) {
-                if item.file_type().is_file() {
+            for item in WalkDir::new(src) {
+                let entry = item?;
+                if entry.file_type().is_file() {
                     processed += 1;
-                    total_bytes = total_bytes
-                        .saturating_add(item.metadata().map(|m| m.len()).unwrap_or(0));
+                    total_bytes = total_bytes.saturating_add(entry.metadata()?.len());
                 }
             }
         } else {
@@ -837,11 +898,24 @@ mod tests {
             out_dir.to_str().expect("utf8"),
             Some("clave123".to_string()),
             None,
+            false,
         )
         .expect("extraer");
 
         let extracted = fs::read_to_string(out_dir.join("notas.txt")).expect("leer extraido");
         assert_eq!(extracted, "Hola desde RArchiver en Rust!");
+
+        // Sin overwrite debe fallar en lugar de sobrescribir silenciosamente.
+        assert!(matches!(
+            extract_archive(
+                zip_path.to_str().expect("utf8"),
+                out_dir.to_str().expect("utf8"),
+                Some("clave123".to_string()),
+                None,
+                false,
+            ),
+            Err(RArchiverError::AlreadyExists(_))
+        ));
     }
 
     #[test]
@@ -871,6 +945,7 @@ mod tests {
             out_dir.to_str().expect("utf8"),
             None,
             None,
+            false,
         )
         .expect("extraer tar.gz");
         assert!(out_dir.join("datos.json").exists());
@@ -910,6 +985,7 @@ mod tests {
             out_dir.to_str().expect("utf8"),
             None,
             Some(vec!["uno.txt".to_string()]),
+            false,
         )
         .expect("extraer selectivo 7z");
         assert_eq!(report.processed_items, 1);
@@ -932,5 +1008,30 @@ mod tests {
         )
         .expect("inspeccionar 7z cifrado");
         assert!(enc_summary.is_encrypted);
+    }
+
+    #[test]
+    fn previsualiza_binario_dentro_de_zip() {
+        let dir = tempdir().expect("tempdir");
+        let img = dir.path().join("icono.png");
+        let payload = vec![0x89u8, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+        fs::write(&img, &payload).expect("write png");
+
+        let zip_path = dir.path().join("media.zip");
+        compress_entries(&CompressRequest {
+            source_paths: vec![img.to_string_lossy().to_string()],
+            output_path: zip_path.to_string_lossy().to_string(),
+            format: ArchiveFormat::Zip,
+            compression_level: 3,
+            password: None,
+        })
+        .expect("compress");
+
+        let (bytes, total, truncated) =
+            read_archive_entry_preview(zip_path.to_str().expect("utf8"), "icono.png", None, 4096)
+                .expect("preview");
+        assert!(!truncated);
+        assert_eq!(total, payload.len() as u64);
+        assert_eq!(bytes, payload);
     }
 }

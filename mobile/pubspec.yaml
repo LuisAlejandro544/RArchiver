@@ -29,6 +29,9 @@ dependencies:
   device_info_plus: ^13.3.0
   shared_preferences: ^2.5.6
 
+  # Reproducción nativa de audio (MIT, usa motor nativo de Android)
+  audioplayers: ^6.8.1
+
   # Formatos de fecha, utilidades de rutas e iconografía (BSD-3-Clause / MIT)
   path: ^1.9.1
   intl: ^0.20.2

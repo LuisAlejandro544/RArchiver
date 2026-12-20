@@ -67,4 +67,76 @@ void main() {
       expect(isTextFileName('respaldo.zip'), isFalse);
     });
   });
+
+  group('archiveBaseName', () {
+    test('elimina extensiones dobles y simples correctamente', () {
+      expect(archiveBaseName('/tmp/respaldo.tar.gz'), 'respaldo');
+      expect(archiveBaseName('/tmp/logs.tar.xz'), 'logs');
+      expect(archiveBaseName('/tmp/datos.tar.zst'), 'datos');
+      expect(archiveBaseName('/tmp/copia.TAR.BZ2'), 'copia');
+      expect(archiveBaseName('/tmp/paquete.tgz'), 'paquete');
+      expect(archiveBaseName('/tmp/fotos.zip'), 'fotos');
+      expect(archiveBaseName('/tmp/app.v1.2.7z'), 'app.v1.2');
+    });
+  });
+
+  group('isAlreadyExistsError', () {
+    test('detecta mensajes de conflicto de Rust en español e inglés', () {
+      expect(
+        isAlreadyExistsError('El archivo o carpeta ya existe: /tmp/a.txt'),
+        isTrue,
+      );
+      expect(isAlreadyExistsError('File already exists'), isTrue);
+      expect(isAlreadyExistsError('Permiso denegado'), isFalse);
+    });
+  });
+
+  group('isImageFileName', () {
+    test('detecta formatos de imagen compatibles', () {
+      expect(isImageFileName('foto.jpg'), isTrue);
+      expect(isImageFileName('captura.JPEG'), isTrue);
+      expect(isImageFileName('icono.png'), isTrue);
+      expect(isImageFileName('banner.webp'), isTrue);
+      expect(isImageFileName('animacion.gif'), isTrue);
+      expect(isImageFileName('moderna.avif'), isTrue);
+      expect(isImageFileName('mapa.bmp'), isTrue);
+    });
+
+    test('descarta archivos que no son imágenes', () {
+      expect(isImageFileName('pista.mp3'), isFalse);
+      expect(isImageFileName('notas.txt'), isFalse);
+      expect(isImageFileName('respaldo.zip'), isFalse);
+    });
+  });
+
+  group('isAudioFileName', () {
+    test('detecta formatos de audio compatibles', () {
+      expect(isAudioFileName('cancion.mp3'), isTrue);
+      expect(isAudioFileName('efecto.WAV'), isTrue);
+      expect(isAudioFileName('master.flac'), isTrue);
+      expect(isAudioFileName('voz.ogg'), isTrue);
+      expect(isAudioFileName('nota.m4a'), isTrue);
+      expect(isAudioFileName('stream.aac'), isTrue);
+      expect(isAudioFileName('mensaje.opus'), isTrue);
+    });
+
+    test('descarta archivos que no son audio', () {
+      expect(isAudioFileName('foto.png'), isFalse);
+      expect(isAudioFileName('notas.txt'), isFalse);
+      expect(isAudioFileName('respaldo.zip'), isFalse);
+    });
+  });
+
+  group('formatDuration', () {
+    test('formatea segundos, minutos, horas y valores negativos', () {
+      expect(formatDuration(Duration.zero), '0:00');
+      expect(formatDuration(const Duration(seconds: 9)), '0:09');
+      expect(formatDuration(const Duration(minutes: 3, seconds: 5)), '3:05');
+      expect(
+        formatDuration(const Duration(hours: 1, minutes: 2, seconds: 3)),
+        '1:02:03',
+      );
+      expect(formatDuration(const Duration(seconds: -12)), '0:00');
+    });
+  });
 }

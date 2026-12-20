@@ -4,6 +4,8 @@
 /// `flutter_rust_bridge_codegen` v2.13.0 durante la compilación en GitHub Actions.
 library;
 
+import 'dart:typed_data';
+
 import 'package:rarchiver/src/rust/api/bridge.dart' as bridge;
 import 'package:rarchiver/src/rust/frb_generated.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
@@ -38,6 +40,16 @@ class RustService {
     );
   }
 
+  static Future<rust.FileEntry> createFile(
+    String parentPath,
+    String fileName,
+  ) {
+    return bridge.apiCreateFile(
+      parentPath: parentPath,
+      fileName: fileName,
+    );
+  }
+
   static Future<rust.FileEntry> renameEntry(String path, String newName) {
     return bridge.apiRenameEntry(path: path, newName: newName);
   }
@@ -49,7 +61,7 @@ class RustService {
   static Future<BigInt> copyEntries(
     List<String> sources,
     String destDir, {
-    bool overwrite = true,
+    bool overwrite = false,
   }) {
     return bridge.apiCopyEntries(
       sources: sources,
@@ -61,7 +73,7 @@ class RustService {
   static Future<BigInt> moveEntries(
     List<String> sources,
     String destDir, {
-    bool overwrite = true,
+    bool overwrite = false,
   }) {
     return bridge.apiMoveEntries(
       sources: sources,
@@ -99,12 +111,14 @@ class RustService {
     required String destDir,
     String? password,
     List<String>? selectedEntries,
+    bool overwrite = false,
   }) {
     return bridge.apiExtractArchive(
       archivePath: archivePath,
       destDir: destDir,
       password: password,
       selectedEntries: selectedEntries,
+      overwrite: overwrite,
     );
   }
 
@@ -156,6 +170,20 @@ class RustService {
     int maxBytes = 256 * 1024,
   }) {
     return bridge.apiReadArchiveTextPreview(
+      archivePath: archivePath,
+      entryPath: entryPath,
+      password: password,
+      maxBytes: maxBytes,
+    );
+  }
+
+  static Future<Uint8List> readArchiveBinaryPreview({
+    required String archivePath,
+    required String entryPath,
+    String? password,
+    int maxBytes = 12 * 1024 * 1024,
+  }) {
+    return bridge.apiReadArchiveBinaryPreview(
       archivePath: archivePath,
       entryPath: entryPath,
       password: password,

@@ -16,17 +16,17 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │       ├── lib.rs                       # Módulos públicos, #[global_allocator] y mod frb_generated
 │       ├── error.rs                     # RArchiverError (thiserror) y alias RResult<T>
 │       ├── models.rs                    # Structs/enums planos serde compartidos con Dart
-│       ├── fs_ops.rs                    # list_directory, create/rename/delete/copy/move/search
-│       ├── archive_ops.rs               # ZIP/7Z (AES-256), TAR/GZ/BZ2/XZ/ZST, Zip-Slip y vista previa
+│       ├── fs_ops.rs                    # list_directory, create_dir/create_file, rename/delete/copy/move/search
+│       ├── archive_ops.rs               # ZIP/7Z (AES-256), TAR/GZ/BZ2/XZ/ZST, Zip-Slip, overwrite y vista previa
 │       ├── text_ops.rs                  # Lectura paginada UTF-8, detección binaria, búsqueda y guardado atómico
 │       ├── hash_ops.rs                  # CRC32, MD5, SHA-256 y BLAKE3 streaming en una sola lectura
 │       ├── storage_ops.rs               # Escaneo paralelo por categorías con rayon
 │       ├── metrics_ops.rs               # TrackingAllocator (atomics) + parsers /proc/meminfo y /proc/self/status
 │       └── api/
 │           ├── mod.rs                   # Exportación de la capa api
-│           └── bridge.rs                # Funciones públicas FFI consumidas por flutter_rust_bridge
+│           └── bridge.rs                # FFI público (incl. api_create_file y api_read_archive_binary_preview)
 ├── mobile/                              # Aplicación móvil Flutter + Android
-│   ├── pubspec.yaml                     # Dependencias 100% permisivas (Dart >=3.14, Flutter >=3.50)
+│   ├── pubspec.yaml                     # Dependencias 100% permisivas (incl. audioplayers ^6.8.1 MIT)
 │   ├── android/
 │   │   └── app/
 │   │       ├── build.gradle.kts         # compileSdk 37, targetSdk 36, minSdk 24, NDK 28, useLegacyPackaging=false
@@ -34,12 +34,12 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │       └── src/main/
 │   │           ├── AndroidManifest.xml  # MANAGE_EXTERNAL_STORAGE, FileProvider e intent-filters ACTION_VIEW
 │   │           └── kotlin/com/rarchiver/app/
-│   │               └── MainActivity.kt  # MethodChannel com.rarchiver.app/intents (copia segura de content://)
+│   │               └── MainActivity.kt  # MethodChannel com.rarchiver.app/intents (copia atómica + limpieza caché)
 │   ├── lib/
 │   │   ├── main.dart                    # RustService.ensureInitialized(), ProviderScope, DebugMonitorOverlay
 │   │   ├── core/
 │   │   │   ├── models/
-│   │   │   │   └── file_models.dart     # Tipos auxiliares UI, formatBytes, formatItemCount, isTextFileName
+│   │   │   │   └── file_models.dart     # formatBytes, archiveBaseName, isImage/Audio/TextFileName, formatDuration
 │   │   │   ├── router/
 │   │   │   │   └── app_router.dart      # GoRouter con rootNavigatorKey y StatefulShellRoute.indexedStack
 │   │   │   ├── services/
@@ -66,13 +66,15 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │       ├── storage_screen.dart      # Analizador de espacio y archivos más pesados
 │   │       ├── bookmarks_screen.dart    # Carpetas favoritas y accesos rápidos
 │   │       ├── tasks_screen.dart        # Historial y estado de tareas
-│   │       ├── archive_viewer_screen.dart # Inspector de comprimidos, contraseña y vista previa de texto
+│   │       ├── archive_viewer_screen.dart # Inspector de comprimidos, contraseña y vista previa texto/imagen/audio
 │   │       ├── compress_screen.dart     # Creación de archivos comprimidos (formatos, nivel, clave)
 │   │       ├── text_viewer_screen.dart  # Visor/editor nativo de texto paginado y búsqueda streaming
+│   │       ├── image_viewer_screen.dart # Visor nativo de imágenes (local o vista previa dentro de comprimido)
+│   │       ├── audio_viewer_screen.dart # Reproductor nativo de audio con audioplayers (local o comprimido)
 │   │       ├── hash_screen.dart         # Cálculo y comparación CRC32/MD5/SHA-256/BLAKE3
 │   │       └── settings_screen.dart     # Ajustes generales, burbuja Debug e info del motor Rust
 │   └── test/
-│       └── file_models_test.dart        # Pruebas unitarias Dart (formatters, detección de texto, etc.)
+│       └── file_models_test.dart        # Pruebas unitarias Dart (formatters, detección texto/imagen/audio, etc.)
 ├── src/                                 # Placeholder web mínimo ("Hello World")
 ├── README.md
 ├── ROADMAP.md
@@ -96,12 +98,15 @@ Durante `.github/workflows/build-apk.yml`, `flutter_rust_bridge_codegen generate
 1. **Llamada Flutter → Rust:**
    `Screen` / `Notifier` → `RustService` → `bridge.dart` (generado por FRB) → `rust/src/api/bridge.rs` (thread pool nativo, sin bloquear UI) → módulo `*_ops.rs` → `Result<T, String>`.
 2. **Navegación sin fugas ni choques de estado:**
-   `app_router.dart` separa `rootNavigatorKey` (rutas a pantalla completa: `/archive`, `/compress`, `/hash`, `/settings`, `/text-viewer`) del `StatefulShellRoute.indexedStack` de `HomeShell` (4 pestañas principales). El botón atrás (`PopScope`) vive únicamente en `HomeShell`.
-3. **Apertura de comprimidos externos (`ACTION_VIEW`):**
-   Android → `MainActivity.kt` (hilo secundario copia `content://` a `cacheDir/incoming/`, sanitiza nombre y espera `flutterReady`) → `MethodChannel("com.rarchiver.app/intents")` → `IncomingIntentService` → `router.push('/archive', extra: path)`.
+   `app_router.dart` separa `rootNavigatorKey` (rutas a pantalla completa: `/archive`, `/compress`, `/hash`, `/settings`, `/text-viewer`, `/image-viewer`, `/audio-viewer`) del `StatefulShellRoute.indexedStack` de `HomeShell` (4 pestañas principales). El botón atrás (`PopScope`) vive únicamente en `HomeShell`.
+3. **Apertura de comprimidos externos (`ACTION_VIEW`) y limpieza de caché:**
+   Android → `MainActivity.kt` (hilo secundario copia `content://` de forma atómica `.tmp` → rename a `cacheDir/incoming/`, sanitiza nombre, ejecuta `cleanupIncomingCache` por TTL/tamaño/cantidad y espera `flutterReady`) → `MethodChannel("com.rarchiver.app/intents")` → `IncomingIntentService` → `router.push('/archive', extra: path)`.
 4. **Visor nativo de texto:**
    Archivo local: `TextViewerScreen` → `RustService.readTextChunk(offset, 128 KB)` → `text_ops::read_text_chunk` (alineación UTF-8 + heurística binaria).
    Dentro de comprimido: `ArchiveViewerScreen` → `TextViewerScreen(isArchivePreview)` → `archive_ops::read_archive_entry_preview` (hasta 256 KB sin extraer).
    Guardado seguro: `save_text_file` escribe en archivo temporal hermano → `sync_all()` → `fs::rename()`.
-5. **Burbuja de rendimiento (Debug):**
+5. **Visor de imágenes y reproductor de audio:**
+   Imágenes locales: `ImageViewerScreen` con `Image.file(cacheWidth: 2048)` y navegación entre hermanas. Imágenes dentro de comprimido: `RustService.readArchiveBinaryPreview` → `api_read_archive_binary_preview` (tope 12 MB sin extraer).
+   Audio local: `AudioViewerScreen` (`audioplayers`, `DeviceFileSource`). Audio dentro de comprimido: `RustService.extractArchive(selectedEntries: [entryPath])` extrae solo esa pista a `rarchiver_audio_preview/<ts>/` y la elimina en `dispose()`.
+6. **Burbuja de rendimiento (Debug):**
    `SettingsScreen` activa `showDebugMonitor` (`SharedPreferences`) → `main.dart` monta `DebugMonitorOverlay` dentro del `Stack` de `MaterialApp.router.builder` (sin `SYSTEM_ALERT_WINDOW`) → cada 1 s lee FPS (`SchedulerBinding.addTimingsCallback`), latencia FFI (`Stopwatch`) y `RustService.getRuntimeMetrics()` (`TrackingAllocator` + `/proc/meminfo` + `/proc/self/status`).

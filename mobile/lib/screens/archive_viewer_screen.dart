@@ -12,6 +12,8 @@ import 'package:path/path.dart' as p;
 import 'package:rarchiver/core/models/file_models.dart';
 import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
+import 'package:rarchiver/screens/audio_viewer_screen.dart';
+import 'package:rarchiver/screens/image_viewer_screen.dart';
 import 'package:rarchiver/screens/text_viewer_screen.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
 import 'package:rarchiver/state/tasks_provider.dart';
@@ -63,7 +65,7 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
     }
   }
 
-  Future<void> _extract({required bool onlySelected}) async {
+  Future<void> _extract({required bool onlySelected, bool overwrite = false}) async {
     final summary = _summary;
     if (summary == null) return;
 
@@ -80,7 +82,7 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
       _password = pwd;
     }
 
-    final folderName = p.basenameWithoutExtension(widget.archivePath);
+    final folderName = archiveBaseName(widget.archivePath);
     final destDir = p.join(p.dirname(widget.archivePath), folderName);
 
     final tasks = ref.read(tasksProvider.notifier);
@@ -95,6 +97,7 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
         destDir: destDir,
         password: pwd,
         selectedEntries: onlySelected ? _selected.toList() : null,
+        overwrite: overwrite,
       );
       tasks.completeTask(
         taskId,
@@ -110,6 +113,18 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
     } catch (err) {
       tasks.failTask(taskId, err.toString());
       if (!mounted) return;
+      if (!overwrite && isAlreadyExistsError(err)) {
+        final confirm = await showOverwriteConfirmDialog(
+          context,
+          title: 'Archivo existente',
+          message:
+              'Ya existe uno o más archivos en "$destDir". ¿Deseas sobrescribirlos?',
+        );
+        if (confirm && mounted) {
+          await _extract(onlySelected: onlySelected, overwrite: true);
+        }
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error al extraer: $err')),
       );
@@ -249,6 +264,43 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                           final item = summary.entries[idx];
                           final checked = _selected.contains(item.path);
                           final canPreviewText = !item.isDir && isTextFileName(item.name);
+                          final canPreviewImage = !item.isDir && isImageFileName(item.name);
+                          final canPreviewAudio = !item.isDir && isAudioFileName(item.name);
+
+                          void openPreview() {
+                            if (canPreviewImage) {
+                              context.push(
+                                '/image-viewer',
+                                extra: ImageViewerArgs(
+                                  archivePath: widget.archivePath,
+                                  archiveEntryPath: item.path,
+                                  password: _password,
+                                  displayName: item.name,
+                                ),
+                              );
+                            } else if (canPreviewAudio) {
+                              context.push(
+                                '/audio-viewer',
+                                extra: AudioViewerArgs(
+                                  archivePath: widget.archivePath,
+                                  archiveEntryPath: item.path,
+                                  password: _password,
+                                  displayName: item.name,
+                                ),
+                              );
+                            } else if (canPreviewText) {
+                              context.push(
+                                '/text-viewer',
+                                extra: TextViewerArgs(
+                                  archivePath: widget.archivePath,
+                                  archiveEntryPath: item.path,
+                                  password: _password,
+                                  displayName: item.name,
+                                ),
+                              );
+                            }
+                          }
+
                           return ListTile(
                             dense: true,
                             leading: Checkbox(
@@ -278,23 +330,27 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                                   ? 'Carpeta'
                                   : '${formatBytes(item.uncompressedSize.toInt())} → ${formatBytes(item.compressedSize.toInt())}',
                             ),
-                            trailing: canPreviewText
+                            trailing: (canPreviewText || canPreviewImage || canPreviewAudio)
                                 ? IconButton(
-                                    tooltip: 'Previsualizar texto',
-                                    icon: const Icon(
-                                      Icons.visibility_outlined,
+                                    tooltip: canPreviewImage
+                                        ? 'Previsualizar imagen'
+                                        : canPreviewAudio
+                                            ? 'Reproducir audio'
+                                            : 'Previsualizar texto',
+                                    icon: Icon(
+                                      canPreviewImage
+                                          ? Icons.image_outlined
+                                          : canPreviewAudio
+                                              ? Icons.audiotrack_rounded
+                                              : Icons.visibility_outlined,
                                       size: 20,
-                                      color: AppPalette.code,
+                                      color: canPreviewImage
+                                          ? AppPalette.image
+                                          : canPreviewAudio
+                                              ? AppPalette.audio
+                                              : AppPalette.code,
                                     ),
-                                    onPressed: () => context.push(
-                                      '/text-viewer',
-                                      extra: TextViewerArgs(
-                                        archivePath: widget.archivePath,
-                                        archiveEntryPath: item.path,
-                                        password: _password,
-                                        displayName: item.name,
-                                      ),
-                                    ),
+                                    onPressed: openPreview,
                                   )
                                 : Icon(
                                     item.isDir
@@ -306,16 +362,8 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                                         : AppPalette.other,
                                   ),
                             onTap: () {
-                              if (canPreviewText) {
-                                context.push(
-                                  '/text-viewer',
-                                  extra: TextViewerArgs(
-                                    archivePath: widget.archivePath,
-                                    archiveEntryPath: item.path,
-                                    password: _password,
-                                    displayName: item.name,
-                                  ),
-                                );
+                              if (canPreviewText || canPreviewImage || canPreviewAudio) {
+                                openPreview();
                               } else {
                                 setState(() {
                                   if (!checked) {

@@ -19,6 +19,10 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     companion object {
         private const val INTENT_CHANNEL = "com.rarchiver.app/intents"
+        private const val INCOMING_DIR_NAME = "incoming"
+        private const val MAX_INCOMING_AGE_MS = 24L * 60L * 60L * 1000L
+        private const val MAX_INCOMING_FILES = 10
+        private const val MAX_INCOMING_TOTAL_BYTES = 256L * 1024L * 1024L
     }
 
     private var methodChannel: MethodChannel? = null
@@ -28,6 +32,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ioExecutor.execute { cleanupIncomingCache(excludeFile = null) }
         handleIncomingIntent(intent)
     }
 
@@ -86,25 +91,93 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun copyContentUriToCache(uri: Uri): String? {
+        val incomingDir = File(cacheDir, INCOMING_DIR_NAME)
+        if (!incomingDir.exists()) {
+            incomingDir.mkdirs()
+        }
+
+        val rawName = queryDisplayName(uri) ?: "archivo_externo.zip"
+        val safeName = sanitizeFileName(rawName)
+        val target = File(incomingDir, safeName)
+        val tmpFile = File(incomingDir, ".$safeName.${System.nanoTime()}.tmp")
+
         return try {
-            val incomingDir = File(cacheDir, "incoming")
-            if (!incomingDir.exists()) {
-                incomingDir.mkdirs()
-            }
-
-            val rawName = queryDisplayName(uri) ?: "archivo_externo.zip"
-            val safeName = sanitizeFileName(rawName)
-            val target = File(incomingDir, safeName)
-
             contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output ->
+                tmpFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
             } ?: return null
 
+            if (target.exists()) {
+                target.delete()
+            }
+            if (!tmpFile.renameTo(target)) {
+                tmpFile.copyTo(target, overwrite = true)
+                tmpFile.delete()
+            }
+            target.setLastModified(System.currentTimeMillis())
+
+            cleanupIncomingCache(excludeFile = target)
             target.absolutePath
         } catch (_: Exception) {
+            if (tmpFile.exists()) {
+                tmpFile.delete()
+            }
             null
+        }
+    }
+
+    /**
+     * Limpia copias antiguas de `ACTION_VIEW` en `cacheDir/incoming` para evitar
+     * que el almacenamiento interno crezca indefinidamente:
+     * - Elimina archivos temporales huérfanos (`.tmp`).
+     * - Elimina archivos con más de 24 horas de antigüedad.
+     * - Si se supera el límite de cantidad o tamaño total, borra los más antiguos.
+     */
+    private fun cleanupIncomingCache(excludeFile: File?) {
+        try {
+            val incomingDir = File(cacheDir, INCOMING_DIR_NAME)
+            if (!incomingDir.exists() || !incomingDir.isDirectory) return
+
+            val now = System.currentTimeMillis()
+            val excludedPath = excludeFile?.absolutePath
+            val files = incomingDir.listFiles()?.toList() ?: return
+
+            for (file in files) {
+                if (!file.isFile) continue
+                if (file.absolutePath == excludedPath) continue
+                val isStaleTmp = file.name.endsWith(".tmp") &&
+                    (now - file.lastModified() > 10 * 60 * 1000L)
+                val isExpired = now - file.lastModified() > MAX_INCOMING_AGE_MS
+                if (isStaleTmp || isExpired) {
+                    file.delete()
+                }
+            }
+
+            val remaining = incomingDir.listFiles()
+                ?.filter { it.isFile && it.absolutePath != excludedPath }
+                ?.sortedBy { it.lastModified() }
+                ?.toMutableList()
+                ?: return
+
+            var totalBytes = (excludeFile?.takeIf { it.exists() }?.length() ?: 0L) +
+                remaining.sumOf { it.length() }
+            var totalCount = (if (excludeFile != null && excludeFile.exists()) 1 else 0) +
+                remaining.size
+
+            val iterator = remaining.iterator()
+            while (iterator.hasNext() &&
+                (totalCount > MAX_INCOMING_FILES || totalBytes > MAX_INCOMING_TOTAL_BYTES)
+            ) {
+                val oldest = iterator.next()
+                val size = oldest.length()
+                if (oldest.delete()) {
+                    totalCount -= 1
+                    totalBytes -= size
+                }
+            }
+        } catch (_: Exception) {
+            // La limpieza de caché no debe interrumpir la apertura del archivo.
         }
     }
 

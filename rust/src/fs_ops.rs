@@ -5,7 +5,8 @@
 //! renombrado, copia, movimiento y borrado seguro con validación de rutas.
 
 use std::cmp::Ordering;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -160,14 +161,26 @@ fn compare_entries(a: &FileEntry, b: &FileEntry, options: &ListOptions) -> Order
     }
 }
 
+/// Valida un nombre simple de archivo o carpeta (sin separadores ni navegación `..`).
+fn validate_entry_name(raw_name: &str, label: &str) -> RResult<String> {
+    let trimmed = raw_name.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+    {
+        return Err(RArchiverError::InvalidInput(format!(
+            "Nombre de {label} inválido"
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
 /// Crea un directorio (incluyendo carpetas padre si aún no existen).
 pub fn create_directory(parent_path: &str, folder_name: &str) -> RResult<FileEntry> {
-    let trimmed = folder_name.trim();
-    if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') || trimmed == ".." {
-        return Err(RArchiverError::InvalidInput(
-            "Nombre de carpeta inválido".to_string(),
-        ));
-    }
+    let trimmed = validate_entry_name(folder_name, "carpeta")?;
 
     let target = Path::new(parent_path).join(trimmed);
     if target.exists() {
@@ -180,14 +193,33 @@ pub fn create_directory(parent_path: &str, folder_name: &str) -> RResult<FileEnt
     build_file_entry(&target)
 }
 
+/// Crea un archivo vacío nuevo dentro de `parent_path` sin sobrescribir archivos existentes.
+pub fn create_file(parent_path: &str, file_name: &str) -> RResult<FileEntry> {
+    let trimmed = validate_entry_name(file_name, "archivo")?;
+
+    let parent = Path::new(parent_path);
+    if !parent.exists() {
+        return Err(RArchiverError::NotFound(parent_path.to_string()));
+    }
+    if !parent.is_dir() {
+        return Err(RArchiverError::InvalidInput(format!(
+            "La ruta no es un directorio: {parent_path}"
+        )));
+    }
+
+    let target = parent.join(trimmed);
+    match OpenOptions::new().write(true).create_new(true).open(&target) {
+        Ok(_) => build_file_entry(&target),
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Err(RArchiverError::AlreadyExists(
+            target.to_string_lossy().to_string(),
+        )),
+        Err(err) => Err(RArchiverError::Io(err)),
+    }
+}
+
 /// Renombra un archivo o carpeta dentro de su mismo directorio padre.
 pub fn rename_entry(path: &str, new_name: &str) -> RResult<FileEntry> {
-    let trimmed = new_name.trim();
-    if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') || trimmed == ".." {
-        return Err(RArchiverError::InvalidInput(
-            "El nuevo nombre no es válido".to_string(),
-        ));
-    }
+    let trimmed = validate_entry_name(new_name, "archivo o carpeta")?;
 
     let source = Path::new(path);
     if !source.exists() {
@@ -283,7 +315,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, overwrite: bool) -> RResult<u64> {
 }
 
 /// Mueve archivos o carpetas hacia `dest_dir` con fallback a copiar+borrar
-/// si el origen y destino están en distintos puntos de montaje (ej. SD <-> interna).
+/// únicamente si el origen y destino están en distintos puntos de montaje (EXDEV).
 pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RResult<u64> {
     let destination = Path::new(dest_dir);
     if !destination.exists() {
@@ -301,18 +333,23 @@ pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
             .ok_or_else(|| RArchiverError::InvalidInput("Ruta de origen inválida".to_string()))?;
         let target: PathBuf = destination.join(file_name);
 
+        if src == target {
+            continue;
+        }
+
         if src.is_dir() && target.starts_with(src) {
             return Err(RArchiverError::InvalidInput(
                 "No se puede mover una carpeta dentro de sí misma".to_string(),
             ));
         }
 
-        if target.exists() {
-            if !overwrite {
-                return Err(RArchiverError::AlreadyExists(
-                    target.to_string_lossy().to_string(),
-                ));
-            }
+        if target.exists() && !overwrite {
+            return Err(RArchiverError::AlreadyExists(
+                target.to_string_lossy().to_string(),
+            ));
+        }
+
+        if target.exists() && overwrite && (src.is_dir() || target.is_dir()) {
             if target.is_dir() {
                 fs::remove_dir_all(&target)?;
             } else {
@@ -320,11 +357,15 @@ pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
             }
         }
 
-        if fs::rename(src, &target).is_err() {
-            // Entre volúmenes distintos (por ejemplo memoria interna y tarjeta SD),
-            // rename() falla con EXDEV; resolvemos copiando y luego eliminando el origen.
-            copy_entries(std::slice::from_ref(raw), dest_dir, overwrite)?;
-            delete_entries(std::slice::from_ref(raw))?;
+        match fs::rename(src, &target) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::CrossesDevices => {
+                // Entre volúmenes distintos (por ejemplo memoria interna y tarjeta SD),
+                // rename() falla con EXDEV; resolvemos copiando y solo luego eliminando el origen.
+                copy_entries(std::slice::from_ref(raw), dest_dir, overwrite)?;
+                delete_entries(std::slice::from_ref(raw))?;
+            }
+            Err(err) => return Err(RArchiverError::Io(err)),
         }
         moved += 1;
     }
@@ -454,5 +495,57 @@ mod tests {
         assert_eq!(moved, 1);
         assert!(!src_file.exists());
         assert!(moved_dir.join("informe_final.pdf").exists());
+    }
+
+    #[test]
+    fn crear_archivo_valida_nombre_y_evita_sobrescritura() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path().to_str().expect("utf8");
+
+        let created = create_file(root, "nota.txt").expect("crear archivo");
+        assert!(!created.is_dir);
+        assert_eq!(created.name, "nota.txt");
+        assert_eq!(created.size_bytes, 0);
+
+        // No debe sobrescribir un archivo ya existente.
+        assert!(matches!(
+            create_file(root, "nota.txt"),
+            Err(RArchiverError::AlreadyExists(_))
+        ));
+
+        // Rechaza nombres peligrosos o vacíos.
+        assert!(create_file(root, "").is_err());
+        assert!(create_file(root, "..").is_err());
+        assert!(create_file(root, "sub/archivo.txt").is_err());
+    }
+
+    #[test]
+    fn copy_y_move_respetan_overwrite_false() {
+        let dir = tempdir().expect("tempdir");
+        let src = dir.path().join("a.txt");
+        let dest = dir.path().join("destino");
+        fs::create_dir_all(&dest).expect("mkdir");
+        fs::write(&src, b"nuevo").expect("write src");
+        fs::write(dest.join("a.txt"), b"existente").expect("write dst");
+
+        assert!(matches!(
+            copy_entries(
+                &[src.to_string_lossy().to_string()],
+                dest.to_str().expect("utf8"),
+                false,
+            ),
+            Err(RArchiverError::AlreadyExists(_))
+        ));
+        assert_eq!(fs::read_to_string(dest.join("a.txt")).expect("read"), "existente");
+
+        assert!(matches!(
+            move_entries(
+                &[src.to_string_lossy().to_string()],
+                dest.to_str().expect("utf8"),
+                false,
+            ),
+            Err(RArchiverError::AlreadyExists(_))
+        ));
+        assert!(src.exists());
     }
 }

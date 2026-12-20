@@ -173,6 +173,48 @@ bool isArchiveFileName(String name) {
       lower.endsWith('.jar');
 }
 
+/// Obtiene el nombre base de un archivo comprimido eliminando extensiones dobles
+/// como `.tar.gz`, `.tar.bz2`, `.tar.xz` o `.tar.zst`.
+String archiveBaseName(String archivePath) {
+  final normalized = archivePath.replaceAll('\\', '/');
+  final fileName = normalized.contains('/') ? normalized.split('/').last : normalized;
+  final lower = fileName.toLowerCase();
+
+  const knownExtensions = [
+    '.tar.gz',
+    '.tar.bz2',
+    '.tar.xz',
+    '.tar.zst',
+    '.tgz',
+    '.tbz2',
+    '.txz',
+    '.tzst',
+    '.tar',
+    '.zip',
+    '.7z',
+    '.apk',
+    '.jar',
+  ];
+
+  for (final ext in knownExtensions) {
+    if (lower.endsWith(ext) && fileName.length > ext.length) {
+      return fileName.substring(0, fileName.length - ext.length);
+    }
+  }
+
+  final dotIndex = fileName.lastIndexOf('.');
+  if (dotIndex > 0) {
+    return fileName.substring(0, dotIndex);
+  }
+  return fileName;
+}
+
+/// Detecta si un error devuelto por Rust corresponde a un conflicto de archivo existente.
+bool isAlreadyExistsError(Object error) {
+  final msg = error.toString().toLowerCase();
+  return msg.contains('ya existe') || msg.contains('already exists');
+}
+
 /// Formatea correctamente el conteo de elementos de una carpeta en español.
 String formatItemCount(int? count) {
   if (count == null) return 'Carpeta';
@@ -207,4 +249,53 @@ bool isTextFileName(String name) {
     '.lock', '.cmake', '.tex', '.srt', '.vtt',
   ];
   return extensions.any(lower.endsWith);
+}
+
+/// Determina si un archivo corresponde a una imagen compatible con el visor nativo de Flutter.
+bool isImageFileName(String name) {
+  final lower = name.toLowerCase();
+  const extensions = [
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.gif',
+    '.webp',
+    '.bmp',
+    '.wbmp',
+    '.avif',
+  ];
+  return extensions.any(lower.endsWith);
+}
+
+/// Determina si un archivo corresponde a una pista de audio reproducible en Android.
+bool isAudioFileName(String name) {
+  final lower = name.toLowerCase();
+  const extensions = [
+    '.mp3',
+    '.wav',
+    '.flac',
+    '.ogg',
+    '.m4a',
+    '.aac',
+    '.opus',
+    '.amr',
+    '.3ga',
+    '.mid',
+    '.midi',
+  ];
+  return extensions.any(lower.endsWith);
+}
+
+/// Formatea una duración en formato compacto `mm:ss` o `h:mm:ss`.
+String formatDuration(Duration duration) {
+  final totalSeconds = duration.isNegative ? 0 : duration.inSeconds;
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  final mm = minutes.toString().padLeft(hours > 0 ? 2 : 1, '0');
+  final ss = seconds.toString().padLeft(2, '0');
+  if (hours > 0) {
+    return '$hours:$mm:$ss';
+  }
+  return '$mm:$ss';
 }

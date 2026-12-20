@@ -13,6 +13,8 @@ class QuickActionSheet extends StatelessWidget {
     required this.isBookmarked,
     required this.onOpen,
     required this.onViewAsText,
+    this.onViewImage,
+    this.onPlayAudio,
     required this.onInspectArchive,
     required this.onCompress,
     required this.onHash,
@@ -29,6 +31,8 @@ class QuickActionSheet extends StatelessWidget {
   final bool isBookmarked;
   final VoidCallback onOpen;
   final VoidCallback onViewAsText;
+  final VoidCallback? onViewImage;
+  final VoidCallback? onPlayAudio;
   final VoidCallback onInspectArchive;
   final VoidCallback onCompress;
   final VoidCallback onHash;
@@ -44,6 +48,8 @@ class QuickActionSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = categoryColor(entry.category);
     final isArchive = !entry.isDir && isArchiveFileName(entry.name);
+    final isImage = !entry.isDir && isImageFileName(entry.name);
+    final isAudio = !entry.isDir && isAudioFileName(entry.name);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -104,6 +110,20 @@ class QuickActionSheet extends StatelessWidget {
                 label: 'Ver contenido / Extraer',
                 color: AppPalette.rustBright,
                 onTap: onInspectArchive,
+              ),
+            if (isImage && onViewImage != null)
+              _ActionRow(
+                icon: Icons.image_rounded,
+                label: 'Ver imagen (visor nativo)',
+                color: AppPalette.image,
+                onTap: onViewImage!,
+              ),
+            if (isAudio && onPlayAudio != null)
+              _ActionRow(
+                icon: Icons.audiotrack_rounded,
+                label: 'Reproducir audio (reproductor nativo)',
+                color: AppPalette.audio,
+                onTap: onPlayAudio!,
               ),
             if (!entry.isDir)
               _ActionRow(

@@ -17,12 +17,16 @@ Gestor de archivos, visor nativo de texto y archivador móvil para Android (`.ap
 
 ## Características principales
 
-- **Explorador multipestaña:** navegación con barra de ruta táctil, búsqueda recursiva en Rust, ordenamiento, archivos ocultos, selección múltiple, portapapeles de copiar/mover, vista lista/cuadrícula y apertura directa de archivos comprimidos enviados por otras apps (`ACTION_VIEW`).
-- **Compresión y extracción:** `ZIP` (AES-256), `7Z` (AES-256 + LZMA2), `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ` y `TAR.ZST` con protección anti Zip-Slip, detección real de cifrado por entrada y extracción selectiva.
+- **Explorador multipestaña:** navegación con barra de ruta táctil, entrada automática al crear una nueva carpeta, creación de archivos con cualquier extensión (`.txt`, `.json`, etc.), búsqueda recursiva en Rust, ordenamiento, archivos ocultos, selección múltiple, portapapeles de copiar/mover con confirmación de sobrescritura, vista lista/cuadrícula y apertura directa de archivos comprimidos enviados por otras apps (`ACTION_VIEW`) con limpieza automática de `cacheDir/incoming/`.
+- **Compresión y extracción:** `ZIP` (AES-256), `7Z` (AES-256 + LZMA2), `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ` y `TAR.ZST` con protección anti Zip-Slip, detección real de cifrado por entrada, extracción selectiva, nombres de carpeta correctos para extensiones dobles (`.tar.*`) y confirmación antes de sobrescribir.
 - **Visor y editor nativo de texto (Rust):** lectura paginada por ventanas UTF-8 (128 KB por página, sin agotar RAM en logs grandes), detección automática de binarios, búsqueda streaming con salto a la línea coincidente, vista previa dentro de `ZIP`/`7Z`/`TAR` sin extraer, ajustes de lectura (fuente, ajuste de línea, números de línea, monoespaciada) y edición segura con guardado atómico hasta 2 MB.
+- **Visor nativo de imágenes:** zoom/paneo táctil, doble toque, rotación en pasos de 90°, navegación entre imágenes de la carpeta, panel de metadatos, compartir, hash y vista previa directa dentro de comprimidos sin extraer (`api_read_archive_binary_preview` con tope de 12 MB).
+- **Reproductor nativo de audio (`audioplayers`):** reproducción local y vista previa desde comprimidos (extracción temporal aislada con limpieza automática al salir), barra de progreso, salto ±10 s, repetición, velocidad (`0.75x`–`2.0x`), navegación entre pistas vecinas, compartir y hash.
 - **Integridad de archivos:** cálculo streaming de `CRC32`, `MD5`, `SHA-256` y `BLAKE3` en una sola pasada con comparador.
 - **Análisis de almacenamiento:** escaneo paralelo con `rayon` agrupado por categorías y lista de archivos más pesados.
 - **Burbuja de rendimiento (Debug):** activable en **Ajustes → Herramientas de desarrollo**, sin permisos `SYSTEM_ALERT_WINDOW`. Muestra en vivo FPS, tiempo por fotograma, latencia FFI Rust↔Flutter, heap activo/pico/bloques del motor Rust (`TrackingAllocator`), RAM total del proceso (RSS), hilos/núcleos CPU y RAM libre vs. total del teléfono (`/proc/meminfo`).
+
+> **Estado de `.rar`:** aún no está integrado en `Cargo.toml`. Se evaluó la crate pura en Rust `rars` (`0.13.4`, licencia `Apache-2.0`), pero queda pendiente de verificar sus firmas exactas de API y compilarla con `cargo` (ver `ROADMAP.md`).
 
 ## Pantallas incluidas
 
@@ -33,9 +37,11 @@ Gestor de archivos, visor nativo de texto y archivador móvil para Android (`.ap
 5. **Visor de comprimidos** (`archive_viewer_screen.dart`)
 6. **Crear archivo comprimido** (`compress_screen.dart`)
 7. **Visor y editor de texto** (`text_viewer_screen.dart`)
-8. **Verificar integridad** (`hash_screen.dart`)
-9. **Ajustes** (`settings_screen.dart`)
-10. **Contenedor de navegación** (`home_shell.dart` con `StatefulShellRoute.indexedStack`)
+8. **Visor de imágenes** (`image_viewer_screen.dart`)
+9. **Reproductor de audio** (`audio_viewer_screen.dart`)
+10. **Verificar integridad** (`hash_screen.dart`)
+11. **Ajustes** (`settings_screen.dart`)
+12. **Contenedor de navegación** (`home_shell.dart` con `StatefulShellRoute.indexedStack`)
 
 ## Inicio rápido: cómo generar los 2 APKs Release (sin PC)
 

@@ -15,18 +15,24 @@ Hoja de ruta viva del proyecto, ordenada por impacto real para uso diario en tel
 - [x] Rediseño moderno obsidiana/grafito con acento cobre, filas planas, pestañas compactas y pluralización correcta.
 - [x] Pipeline CI en modo **Release optimizado** generando exactamente 2 APKs ARM (64 y 32 bits).
 - [x] **Burbuja de rendimiento (Debug)** activable en Ajustes con FPS reales, latencia FFI, memoria exacta de Rust (`TrackingAllocator`), RSS del proceso y RAM libre/total del teléfono.
+- [x] Navegación automática a nueva carpeta recién creada y creación de archivos con cualquier extensión (`api_create_file`).
+- [x] Confirmación de sobrescritura ante conflictos al copiar, mover o extraer (`overwrite = false` por defecto + `showOverwriteConfirmDialog`).
+- [x] Correcciones de estabilidad: limpieza automática de `cacheDir/incoming/` en `MainActivity.kt`, nombres de carpeta correctos para `.tar.*` (`archiveBaseName`), propagación de errores en `WalkDir`, limpieza de archivos parciales y fallback `CrossesDevices` en `move_entries`.
+- [x] **Visor nativo de imágenes (`image_viewer_screen.dart`):** zoom, rotación, navegación entre hermanas y vista previa directa dentro de comprimidos sin extraer (`api_read_archive_binary_preview`).
+- [x] **Reproductor nativo de audio (`audio_viewer_screen.dart`):** reproducción local y desde comprimidos (con limpieza temporal automática) usando `audioplayers` (`^6.8.1`, licencia MIT).
 
 ---
 
 ## Corto plazo (v0.2 — Estabilidad y experiencia diaria)
 
 - [ ] **Firma de publicación (keystore propio):** configurar secretos de GitHub Actions (`KEYSTORE_BASE64`, alias y contraseñas) para firmar APKs listos para Uptodown sin usar la firma debug temporal.
+- [ ] **Soporte `.rar` (comprimir y extraer):** integrar la crate pura en Rust `rars` (`0.13.4`, `Apache-2.0`) una vez verificadas sus firmas exactas de API en código fuente y compilación real con `cargo` (CI/rama dedicada).
 - [ ] **Progreso real en operaciones largas:** enviar eventos/streams desde Rust (`StreamSink` de FRB) para compresión, extracción, copia, borrado y escaneo de espacio, con botón de **cancelar**.
 - [ ] **Edición incremental y búsqueda mejorada en visor de texto:**
   - Salto directo por número de línea.
   - Resaltado de sintaxis ligero para `json`, `xml`, `yaml`, `toml`, `dart`, `rs`, `kt`, `log`.
   - Detección de codificaciones comunes además de UTF-8 (Latin-1 / Windows-1252) de solo lectura.
-- [ ] **Conflictos al copiar/mover/extraer:** diálogo para elegir *Sobrescribir*, *Omitir* o *Renombrar automáticamente* en lugar de sobrescribir directamente.
+- [ ] **Opciones adicionales ante conflictos:** añadir *Omitir* y *Renombrar automáticamente* junto a la confirmación de sobrescritura actual.
 - [ ] **Registro de logs internos en Ajustes (Debug):** visor simple de errores recientes y resultados de operaciones para diagnosticar fallos desde el teléfono sin PC.
 
 ---
@@ -34,7 +40,6 @@ Hoja de ruta viva del proyecto, ordenada por impacto real para uso diario en tel
 ## Mediano plazo (v0.3 — Archivo y productividad móvil)
 
 - [ ] **Miniaturas cacheadas en explorador:** vistas previas asíncronas de imágenes y vídeos (con límite de caché en disco y memoria).
-- [ ] **Visor de imágenes integrado:** abrir fotos directamente desde el explorador y dentro de comprimidos sin extraer.
 - [ ] **Pruebas de integridad de archivos comprimidos:** botón *Verificar archivo* en el visor de comprimidos (`CRC32` y lectura completa sin escribir en disco).
 - [ ] **Archivos divididos (split archives):** creación y extracción de volúmenes `.zip.001` / `.7z.001`.
 - [ ] **Búsqueda global con filtros:** filtrar por categoría, extensión, rango de tamaño o fecha de modificación.
