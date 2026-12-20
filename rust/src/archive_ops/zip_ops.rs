@@ -71,7 +71,7 @@ pub(super) fn extract_zip(
         for i in 0..archive.len() {
             if let Ok(raw) = archive.by_index_raw(i) {
                 if let Ok(name) = raw.name() {
-                    if should_extract(name, selected) {
+                    if should_extract(&name, selected) {
                         total_items = total_items.saturating_add(1);
                         if !raw.is_dir() {
                             total_bytes = total_bytes.saturating_add(raw.size());
