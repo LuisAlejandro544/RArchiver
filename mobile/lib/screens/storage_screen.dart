@@ -12,6 +12,7 @@ import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/services/storage_paths.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
 import 'package:rarchiver/state/explorer_provider.dart';
+import 'package:rarchiver/widgets/crab_magnifier_loader.dart';
 import 'package:rarchiver/widgets/storage_gauge_card.dart';
 
 class StorageScreen extends ConsumerStatefulWidget {
@@ -74,21 +75,30 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(_error!, textAlign: TextAlign.center),
-                  ),
-                )
-              : analysis == null
-                  ? const SizedBox.shrink()
-                  : RefreshIndicator(
-                      onRefresh: _scan,
-                      child: ListView(
-                        children: [
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: _loading
+            ? const Center(
+                key: ValueKey('storage-loading'),
+                child: CrabMagnifierLoader(),
+              )
+            : _error != null
+                ? Center(
+                    key: const ValueKey('storage-error'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(_error!, textAlign: TextAlign.center),
+                    ),
+                  )
+                : analysis == null
+                    ? const SizedBox.shrink(key: ValueKey('storage-empty'))
+                    : RefreshIndicator(
+                        key: const ValueKey('storage-data'),
+                        onRefresh: _scan,
+                        child: ListView(
+                          children: [
                           StorageGaugeCard(analysis: analysis),
                           const Padding(
                             padding: EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -171,9 +181,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                               ),
                             ),
                           const SizedBox(height: 24),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+      ),
     );
   }
 }

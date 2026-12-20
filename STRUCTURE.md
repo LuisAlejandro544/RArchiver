@@ -24,7 +24,7 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │       │   ├── zip_ops.rs               # ZIP (deflate/stored y AES-256)
 │       │   ├── sevenz_ops.rs            # 7Z (sevenz-rust2, LZMA2 y AES-256)
 │       │   ├── tar_ops.rs               # TAR, TAR.GZ, TAR.BZ2, TAR.XZ y TAR.ZST
-│       │   ├── rar_ops.rs               # Punto de entrada .rar preparado para rars 0.13.4 (Apache-2.0)
+│       │   ├── rar_ops.rs               # RAR (puro Rust vía unrar-rs, solo inspección/extracción bajo licencia UnRAR)
 │       │   └── tests.rs                 # Pruebas unitarias de compresión, extracción, Zip-Slip y .rar
 │       ├── text_ops.rs                  # Lectura paginada UTF-8, detección binaria, búsqueda y guardado atómico
 │       ├── hash_ops.rs                  # CRC32, MD5, SHA-256 y BLAKE3 streaming en una sola lectura
@@ -40,7 +40,7 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │       ├── build.gradle.kts         # compileSdk 37, targetSdk 36, minSdk 24, NDK 28, useLegacyPackaging=false
 │   │       ├── proguard-rules.pro       # Reglas de preservación ProGuard/R8
 │   │       └── src/main/
-│   │           ├── AndroidManifest.xml  # MANAGE_EXTERNAL_STORAGE, FileProvider e intent-filters ACTION_VIEW
+│   │           ├── AndroidManifest.xml  # MANAGE_EXTERNAL_STORAGE, FileProvider e intent-filters ACTION_VIEW (incl. .rar)
 │   │           └── kotlin/com/rarchiver/app/
 │   │               ├── MainActivity.kt         # MethodChannel com.rarchiver.app/intents y registro de canales
 │   │               └── ApkInspectorChannel.kt  # MethodChannel com.rarchiver.app/apk_inspector (PackageManager async)
@@ -48,7 +48,8 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │   ├── main.dart                    # RustService.ensureInitialized(), ProviderScope, DebugMonitorOverlay y CrabFolderSplash
 │   │   ├── core/
 │   │   │   ├── models/
-│   │   │   │   └── file_models.dart     # formatBytes, formatTransferSpeed, formatEta, isVideo/Markdown/ApkFileName, extractApkArchiveStats
+│   │   │   │   ├── dependency_licenses.dart # Catálogo de dependencias Rust/Flutter y textos de licencia (incl. UnRAR)
+│   │   │   │   └── file_models.dart     # formatBytes, compressibleArchiveFormats, formatTransferSpeed, formatEta, helpers APK/RAR
 │   │   │   ├── router/
 │   │   │   │   └── app_router.dart      # GoRouter con rootNavigatorKey y StatefulShellRoute.indexedStack
 │   │   │   ├── services/
@@ -67,6 +68,9 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │   │   ├── breadcrumb_bar.dart      # Barra de ruta táctil compacta
 │   │   │   ├── confirm_dialogs.dart     # Diálogos modales con useRootNavigator y dispose seguro
 │   │   │   ├── crab_folder_splash.dart  # Animación inicial CustomPainter (cangrejo cobre entrando en carpeta)
+│   │   │   ├── crab_magnifier_loader.dart # Animación de carga con cangrejo y lupa en Espacio y categorías
+│   │   │   ├── crab_painter_shared.dart # Primitivas compartidas del cangrejo, polvo y chispas
+│   │   │   ├── crab_zipper_compress.dart # Overlay animado con archivo con borde/cierre al comprimir
 │   │   │   ├── debug_monitor_overlay.dart # Burbuja flotante arrastrable (FPS, Rust heap, RSS, RAM)
 │   │   │   ├── file_tile.dart           # Fila plana FileListTile y tarjeta FileGridCard
 │   │   │   ├── quick_action_sheet.dart  # Menú inferior de acciones (incl. Video, Markdown e Inspector APK)
@@ -78,11 +82,11 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │   │   │   ├── explorer_tabs_bar.dart # Barra compacta de pestañas
 │   │   │   │   ├── explorer_banners.dart  # Permisos, búsqueda, portapapeles y ExplorerErrorView
 │   │   │   │   └── explorer_sheets.dart   # Hojas modales de ordenamiento y menú '+'
-│   │   │   ├── storage_screen.dart      # Analizador de espacio y archivos más pesados
+│   │   │   ├── storage_screen.dart      # Analizador de espacio con CrabMagnifierLoader y archivos más pesados
 │   │   │   ├── bookmarks_screen.dart    # Carpetas favoritas y accesos rápidos
 │   │   │   ├── tasks_screen.dart        # Cola de tareas con barra %, KB/s o MB/s, ETA y botón Abortar
 │   │   │   ├── archive_viewer_screen.dart # Inspector de comprimidos, contraseña y preview texto/md/img/audio/video
-│   │   │   ├── compress_screen.dart     # Creación de archivos comprimidos (formatos, nivel, clave)
+│   │   │   ├── compress_screen.dart     # Creación de archivos comprimidos con CrabZipperCompressOverlay en vivo
 │   │   │   ├── text_viewer_screen.dart  # Visor/editor nativo de texto paginado y búsqueda streaming
 │   │   │   ├── text_viewer/             # Submódulos del visor de texto
 │   │   │   │   ├── text_viewer_args.dart     # Parámetros TextViewerArgs (re-exportado)
@@ -108,9 +112,10 @@ Referencia exacta de la organización del repositorio de **RArchiver**, responsa
 │   │   │   │   ├── apk_info_cards.dart          # Encabezado con icono, SDKs, DEX y ABIs
 │   │   │   │   └── apk_permissions_section.dart # Lista desplegable de permisos declarados
 │   │   │   ├── hash_screen.dart         # Cálculo y comparación CRC32/MD5/SHA-256/BLAKE3
-│   │   │   └── settings_screen.dart     # Ajustes generales, burbuja Debug e info del motor Rust
+│   │   │   ├── licenses_screen.dart     # Documentación interactiva de librerías, filtros y textos legales (incl. UnRAR)
+│   │   │   └── settings_screen.dart     # Ajustes generales, burbuja Debug, info del motor Rust y acceso a /licenses
 │   │   └── test/
-│   │       └── file_models_test.dart    # Pruebas unitarias Dart (22 tests)
+│   │       └── file_models_test.dart    # Pruebas unitarias Dart (23 tests)
 ├── src/                                 # Placeholder web mínimo ("Hello World")
 ├── README.md
 ├── ROADMAP.md
@@ -134,7 +139,7 @@ Durante `.github/workflows/build-apk.yml`, `flutter_rust_bridge_codegen generate
 1. **Llamada Flutter → Rust:**
    `Screen` / `Notifier` → `RustService` → `bridge.dart` (generado por FRB) → `rust/src/api/bridge.rs` (thread pool nativo, sin bloquear UI) → módulo `*_ops.rs` → `Result<T, String>`.
 2. **Navegación sin fugas ni choques de estado:**
-   `app_router.dart` separa `rootNavigatorKey` (rutas a pantalla completa: `/archive`, `/compress`, `/hash`, `/settings`, `/text-viewer`, `/markdown-viewer`, `/image-viewer`, `/audio-viewer`, `/video-viewer`, `/apk-inspector`) del `StatefulShellRoute.indexedStack` de `HomeShell` (4 pestañas principales). El botón atrás (`PopScope`) vive únicamente en `HomeShell`.
+   `app_router.dart` separa `rootNavigatorKey` (rutas a pantalla completa: `/archive`, `/compress`, `/hash`, `/settings`, `/licenses`, `/text-viewer`, `/markdown-viewer`, `/image-viewer`, `/audio-viewer`, `/video-viewer`, `/apk-inspector`) del `StatefulShellRoute.indexedStack` de `HomeShell` (4 pestañas principales). El botón atrás (`PopScope`) vive únicamente en `HomeShell`.
 3. **Apertura de comprimidos externos (`ACTION_VIEW`) y limpieza de caché:**
    Android → `MainActivity.kt` (hilo secundario copia `content://` de forma atómica `.tmp` → rename a `cacheDir/incoming/`, sanitiza nombre, ejecuta `cleanupIncomingCache` por TTL/tamaño/cantidad y espera `flutterReady`) → `MethodChannel("com.rarchiver.app/intents")` → `IncomingIntentService` → `router.push('/archive', extra: path)`.
 4. **Progreso real y cancelación cooperativa en Cola de Tareas:**
@@ -144,5 +149,5 @@ Durante `.github/workflows/build-apk.yml`, `flutter_rust_bridge_codegen generate
    - Imágenes: `ImageViewerScreen` (`cacheWidth: 2048`) o `api_read_archive_binary_preview` (tope 12 MB sin extraer).
    - Audio / Video: `AudioViewerScreen` (`audioplayers`) y `VideoViewerScreen` (`video_player`), con extracción temporal autolimpiable en `dispose()`.
    - APK: `ApkInspectorScreen` combina `ApkInspectorChannel.kt` (`PackageManager.getPackageArchiveInfo` en hilo secundario) con `RustService.inspectArchive` (ABIs en `lib/*/`, DEX, firma básica).
-6. **Splash y burbuja de rendimiento (Debug):**
-   `main.dart` monta `CrabFolderSplash` (se retira solo al terminar o al tocar) y `DebugMonitorOverlay` (si `showDebugMonitor` está activo) dentro del `Stack` de `MaterialApp.router.builder` sin usar `Tooltip`.
+6. **Animaciones del cangrejo, splash y burbuja de rendimiento (Debug):**
+   `crab_painter_shared.dart` unifica la mascota. `main.dart` precarga `show_splash_animation` desde `SharedPreferences` antes de `runApp` para montar `CrabFolderSplash` solo si está activo en Ajustes (se retira al terminar o al tocar), junto con `DebugMonitorOverlay` dentro del `Stack` de `MaterialApp.router.builder` sin usar `Tooltip`. `StorageScreen` muestra `CrabMagnifierLoader` durante el escaneo y `CompressScreen` muestra `CrabZipperCompressOverlay` con progreso real y cancelación mientras comprime.

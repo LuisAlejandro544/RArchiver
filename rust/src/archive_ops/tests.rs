@@ -9,8 +9,8 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::{
-    compress_entries, extract_archive, inspect_archive, rar_ops, read_archive_entry_preview,
-    safe_join_path,
+    compress_entries, detect_archive_format, extract_archive, inspect_archive, rar_ops,
+    read_archive_entry_preview, safe_join_path,
 };
 use crate::error::RArchiverError;
 use crate::models::{ArchiveFormat, CompressRequest};
@@ -202,16 +202,37 @@ fn previsualiza_binario_dentro_de_zip() {
 }
 
 #[test]
-fn detecta_rar_y_devuelve_error_explicito_sin_fallback_falso() {
+fn detecta_rar_rechaza_compresion_y_falla_ante_archivo_invalido() {
     assert!(rar_ops::is_rar_path("/sdcard/juego.rar"));
     assert!(rar_ops::is_rar_path("/sdcard/COPIA.RAR"));
     assert!(!rar_ops::is_rar_path("/sdcard/copia.zip"));
+    assert_eq!(
+        detect_archive_format("/sdcard/respaldo.rar"),
+        Some(ArchiveFormat::Rar)
+    );
 
     let dir = tempdir().expect("tempdir");
-    let fake_rar = dir.path().join("prueba.rar");
-    fs::write(&fake_rar, b"Rar!").expect("write");
+    let source = dir.path().join("dato.txt");
+    fs::write(&source, b"contenido").expect("write source");
 
-    let err = inspect_archive(fake_rar.to_str().expect("utf8"), None).unwrap_err();
-    assert!(matches!(err, RArchiverError::UnsupportedFormat(_)));
-    assert!(err.to_string().contains("rar_ops.rs"));
+    // La licencia oficial RARLAB UnRAR prohíbe comprimir en formato .rar.
+    let compress_err = compress_entries(&CompressRequest {
+        source_paths: vec![source.to_string_lossy().to_string()],
+        output_path: dir.path().join("bloqueado.rar").to_string_lossy().to_string(),
+        format: ArchiveFormat::Rar,
+        compression_level: 5,
+        password: None,
+        task_id: None,
+    })
+    .unwrap_err();
+    assert!(matches!(compress_err, RArchiverError::UnsupportedFormat(_)));
+
+    // Un archivo .rar corrupto o incompleto debe devolver error real de UnRAR, nunca un éxito falso.
+    let invalid_rar = dir.path().join("invalido.rar");
+    fs::write(&invalid_rar, b"Rar!invalido").expect("write invalid rar");
+    let inspect_err = inspect_archive(invalid_rar.to_str().expect("utf8"), None).unwrap_err();
+    assert!(matches!(
+        inspect_err,
+        RArchiverError::Rar(_) | RArchiverError::InvalidPassword | RArchiverError::Io(_)
+    ));
 }

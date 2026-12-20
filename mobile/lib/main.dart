@@ -13,26 +13,39 @@ import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/state/settings_provider.dart';
 import 'package:rarchiver/widgets/crab_folder_splash.dart';
 import 'package:rarchiver/widgets/debug_monitor_overlay.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustService.ensureInitialized();
-  runApp(const ProviderScope(child: RArchiverApp()));
+  final prefs = await SharedPreferences.getInstance();
+  final showSplash = prefs.getBool('show_splash_animation') ?? true;
+  runApp(
+    ProviderScope(
+      child: RArchiverApp(initialShowSplash: showSplash),
+    ),
+  );
 }
 
 class RArchiverApp extends ConsumerStatefulWidget {
-  const RArchiverApp({super.key});
+  const RArchiverApp({
+    super.key,
+    this.initialShowSplash = true,
+  });
+
+  final bool initialShowSplash;
 
   @override
   ConsumerState<RArchiverApp> createState() => _RArchiverAppState();
 }
 
 class _RArchiverAppState extends ConsumerState<RArchiverApp> {
-  bool _showSplash = true;
+  late bool _showSplash;
 
   @override
   void initState() {
     super.initState();
+    _showSplash = widget.initialShowSplash;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       IncomingIntentService.initialize(
         onArchiveReceived: (path) {

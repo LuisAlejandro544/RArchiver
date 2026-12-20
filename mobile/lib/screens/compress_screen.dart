@@ -13,6 +13,7 @@ import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
 import 'package:rarchiver/state/settings_provider.dart';
 import 'package:rarchiver/state/tasks_provider.dart';
+import 'package:rarchiver/widgets/crab_zipper_compress.dart';
 
 class CompressScreen extends ConsumerStatefulWidget {
   const CompressScreen({super.key, required this.sourcePaths});
@@ -30,12 +31,16 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
   late double _level;
   bool _obscurePassword = true;
   bool _submitting = false;
+  String? _activeTaskId;
+  String _activeFileName = '';
 
   @override
   void initState() {
     super.initState();
     final defaults = ref.read(settingsProvider);
-    _format = defaults.defaultFormat;
+    _format = defaults.defaultFormat == rust.ArchiveFormat.rar
+        ? rust.ArchiveFormat.zip
+        : defaults.defaultFormat;
     _level = defaults.defaultCompressionLevel.toDouble();
     final initialName = widget.sourcePaths.isNotEmpty
         ? p.basenameWithoutExtension(widget.sourcePaths.first)
@@ -75,12 +80,16 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
     final parent = p.dirname(widget.sourcePaths.first);
     final outputPath = p.join(parent, fileName);
 
-    setState(() => _submitting = true);
     final tasks = ref.read(tasksProvider.notifier);
     final taskId = tasks.startTask(
       title: 'Comprimir $fileName',
       subtitle: '${widget.sourcePaths.length} origen(es)',
     );
+    setState(() {
+      _submitting = true;
+      _activeTaskId = taskId;
+      _activeFileName = fileName;
+    });
 
     try {
       final report = await RustService.compressEntries(
@@ -121,19 +130,51 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _activeTaskId = null;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final ext = formatExtension(_format);
+    final activeTask = _activeTaskId == null
+        ? null
+        : ref
+            .watch(tasksProvider)
+            .where((t) => t.id == _activeTaskId)
+            .firstOrNull;
+    final progressFraction = activeTask?.progressFraction;
+    String? statusLine;
+    if (activeTask != null) {
+      final parts = <String>[];
+      if (progressFraction != null) {
+        parts.add('${(progressFraction * 100).round()}%');
+      }
+      if (activeTask.bytesPerSecond > 0) {
+        parts.add(formatTransferSpeed(activeTask.bytesPerSecond));
+      }
+      if (activeTask.currentItem.isNotEmpty) {
+        parts.add(activeTask.currentItem);
+      }
+      if (parts.isNotEmpty) {
+        statusLine = parts.join(' · ');
+      }
+    }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Crear archivo comprimido')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+    return PopScope(
+      canPop: !_submitting,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Crear archivo comprimido')),
+        body: Stack(
+          children: [
+            ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -185,7 +226,7 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
               labelText: 'Formato de compresión',
               prefixIcon: Icon(Icons.folder_zip_rounded),
             ),
-            items: rust.ArchiveFormat.values
+            items: compressibleArchiveFormats
                 .map(
                   (fmt) => DropdownMenuItem(
                     value: fmt,
@@ -269,9 +310,39 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
                   )
                 : const Icon(Icons.archive_rounded),
             label: Text(_submitting ? 'Comprimiendo en Rust...' : 'Crear $ext'),
+              ),
+            ],
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: !_submitting,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: _submitting
+                    ? CrabZipperCompressOverlay(
+                        key: const ValueKey('compress-overlay'),
+                        formatLabel: ext.replaceFirst('.', ''),
+                        fileName: _activeFileName.isNotEmpty
+                            ? _activeFileName
+                            : '${_nameController.text.trim()}$ext',
+                        progressFraction: progressFraction,
+                        statusLine: statusLine,
+                        isCancelling: activeTask?.isCancelling ?? false,
+                        onCancel: _activeTaskId == null
+                            ? null
+                            : () => ref
+                                .read(tasksProvider.notifier)
+                                .cancelTask(_activeTaskId!),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('compress-idle')),
+              ),
+            ),
           ),
         ],
       ),
-    );
+    ),
+  );
   }
 }

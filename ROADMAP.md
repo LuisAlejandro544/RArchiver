@@ -26,14 +26,21 @@ Hoja de ruta viva del proyecto, ordenada por impacto real para uso diario en tel
 - [x] **Visor nativo de videos (`video_viewer_screen.dart`):** reproducción local y desde comprimidos (extracción temporal autolimpiable) con `video_player` (`^2.14.1`, `BSD-3-Clause`).
 - [x] **Visor nativo de Markdown (`markdown_viewer_screen.dart`):** renderizado en tema obsidiana/cobre con `flutter_markdown_plus` (`^1.1.0`, `BSD-3-Clause`), índice de encabezados (TOC), vista previa en comprimidos y salto al editor de texto.
 - [x] **Inspector nativo de APK (`apk_inspector_screen.dart` + `ApkInspectorChannel.kt`):** metadatos Android reales (`PackageManager.getPackageArchiveInfo`), icono, `minSdk`/`targetSdk`, permisos, ABIs nativas, cantidad de DEX, firma básica e instalación/exploración ZIP.
-- [x] **Animación splash (`CrabFolderSplash`):** escena `CustomPainter` de un cangrejo color cobre entrando en una carpeta al abrir la app (~2.4 s, omitible con un toque).
+- [x] **Animación splash (`CrabFolderSplash`):** escena `CustomPainter` de un cangrejo color cobre entrando en una carpeta al abrir la app (~3.05 s, omitible con un toque).
+- [x] **Animaciones de escaneo y compresión + control en Ajustes:**
+  - `crab_painter_shared.dart`: primitivas reutilizables del cangrejo, polvo y chispas.
+  - `CrabMagnifierLoader` en `storage_screen.dart` (cangrejo con lupa buscando archivos, con transición `AnimatedSwitcher`).
+  - `CrabZipperCompressOverlay` en `compress_screen.dart` (cangrejo llenando y cerrando un archivo con borde cosido y cremallera, con progreso real y botón **Abortar**).
+  - Interruptor **Animación de entrada** en **Ajustes → Apariencia** (`show_splash_animation`, precargado antes de `runApp` para no parpadear).
+- [x] **Pantalla de Librerías y licencias (`/licenses`):** accesible desde **Ajustes → Información legal y dependencias**, con buscador, filtros (*Todas / Rust / Flutter / RAR / Dev*), resumen, aviso destacado de **RARLAB UnRAR**, textos legales completos copiables y acceso a avisos transitivos del SDK.
+- [x] **Descompresión `.rar` integrada en código (`archive_ops/rar_ops.rs`):** usa `unrar-rs = "0.14.1"` (puro Rust, Apache-2.0 + licencia oficial RARLAB UnRAR, **solo extracción**), con MIME types `ACTION_VIEW`, protección anti Zip-Slip, exclusión de compresión RAR (`compressibleArchiveFormats` + bloqueo en Rust) y pruebas unitarias actualizadas.
 
 ---
 
 ## Corto plazo (v0.2 — Estabilidad y experiencia diaria)
 
 - [ ] **Firma de publicación (keystore propio):** configurar secretos de GitHub Actions (`KEYSTORE_BASE64`, alias y contraseñas) para firmar APKs listos para Uptodown sin usar la firma debug temporal.
-- [ ] **Activar soporte `.rar` en CI (`archive_ops/rar_ops.rs`):** añadir `rars = "0.13.4"` (`Apache-2.0`) en una rama de prueba con GitHub Actions para verificar firmas literales de `ExtractedEntryMeta`, `ArchiveMemberDetail` y `Builder` con `cargo`.
+- [ ] **Validar compilación de `unrar-rs` en GitHub Actions:** ejecutar el workflow `build-apk.yml` para verificar en `cargo` (no instalado en este entorno) las firmas exactas de `unrar-rs = "0.14.1"` y la extracción real en `arm64-v8a` y `armeabi-v7a`.
 - [ ] **Progreso en analizador de espacio:** extender `progress_ops.rs` al escaneo paralelo de almacenamiento (`storage_ops.rs`).
 - [ ] **Edición incremental y búsqueda mejorada en visor de texto:**
   - Salto directo por número de línea.

@@ -65,7 +65,8 @@ pub struct FileEntry {
     pub is_readonly: bool,
 }
 
-/// Formato de compresión soportado por RArchiver.
+/// Formato de archivo comprimido soportado por RArchiver.
+/// `Rar` está habilitado únicamente para inspección y extracción (licencia UnRAR).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ArchiveFormat {
     Zip,
@@ -75,6 +76,7 @@ pub enum ArchiveFormat {
     TarBz2,
     TarXz,
     TarZst,
+    Rar,
 }
 
 /// Entrada individual dentro de un archivo comprimido sin extraerlo.

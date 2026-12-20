@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:rarchiver/core/models/dependency_licenses.dart';
 import 'package:rarchiver/core/models/file_models.dart';
 import 'package:rarchiver/core/services/permission_service.dart';
 import 'package:rarchiver/core/services/rust_service.dart';
@@ -26,30 +28,48 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           const _SectionHeader('Apariencia'),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    icon: Icon(Icons.dark_mode_rounded),
-                    label: Text('Oscuro'),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        icon: Icon(Icons.dark_mode_rounded),
+                        label: Text('Oscuro'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        icon: Icon(Icons.light_mode_rounded),
+                        label: Text('Claro'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        icon: Icon(Icons.brightness_auto_rounded),
+                        label: Text('Sistema'),
+                      ),
+                    ],
+                    selected: {settings.themeMode},
+                    onSelectionChanged: (selection) =>
+                        notifier.setThemeMode(selection.first),
                   ),
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    icon: Icon(Icons.light_mode_rounded),
-                    label: Text('Claro'),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  value: settings.showSplashAnimation,
+                  activeThumbColor: AppPalette.rustPrimary,
+                  secondary: const Icon(
+                    Icons.animation_rounded,
+                    color: AppPalette.rustBright,
                   ),
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    icon: Icon(Icons.brightness_auto_rounded),
-                    label: Text('Sistema'),
+                  title: const Text('Animación de entrada'),
+                  subtitle: const Text(
+                    'Muestra el cangrejo entrando en la carpeta al abrir la app',
                   ),
-                ],
-                selected: {settings.themeMode},
-                onSelectionChanged: (selection) =>
-                    notifier.setThemeMode(selection.first),
-              ),
+                  onChanged: notifier.setShowSplashAnimation,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -83,11 +103,13 @@ class SettingsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DropdownButtonFormField<rust.ArchiveFormat>(
-                    initialValue: settings.defaultFormat,
+                    initialValue: settings.defaultFormat == rust.ArchiveFormat.rar
+                        ? rust.ArchiveFormat.zip
+                        : settings.defaultFormat,
                     decoration: const InputDecoration(
                       labelText: 'Formato preferido',
                     ),
-                    items: rust.ArchiveFormat.values
+                    items: compressibleArchiveFormats
                         .map(
                           (f) => DropdownMenuItem(
                             value: f,
@@ -172,6 +194,22 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const _SectionHeader('Información legal y dependencias'),
+          Card(
+            child: ListTile(
+              leading: const Icon(
+                Icons.menu_book_rounded,
+                color: AppPalette.rustBright,
+              ),
+              title: const Text('Librerías y licencias'),
+              subtitle: Text(
+                '${kProjectDependencies.length} dependencias documentadas (incluye aviso RARLAB UnRAR)',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push('/licenses'),
             ),
           ),
         ],

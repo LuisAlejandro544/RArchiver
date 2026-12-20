@@ -17,6 +17,7 @@ import 'package:rarchiver/screens/explorer_screen.dart';
 import 'package:rarchiver/screens/hash_screen.dart';
 import 'package:rarchiver/screens/home_shell.dart';
 import 'package:rarchiver/screens/image_viewer_screen.dart';
+import 'package:rarchiver/screens/licenses_screen.dart';
 import 'package:rarchiver/screens/markdown_viewer_screen.dart';
 import 'package:rarchiver/screens/settings_screen.dart';
 import 'package:rarchiver/screens/storage_screen.dart';
@@ -98,6 +99,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/licenses',
+        builder: (context, state) => const LicensesScreen(),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

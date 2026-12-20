@@ -27,6 +27,7 @@ class AppSettingsState {
       '/storage/emulated/0/Pictures',
     ],
     this.showDebugMonitor = false,
+    this.showSplashAnimation = true,
   });
 
   final ThemeMode themeMode;
@@ -39,6 +40,7 @@ class AppSettingsState {
   final int defaultCompressionLevel;
   final List<String> bookmarks;
   final bool showDebugMonitor;
+  final bool showSplashAnimation;
 
   rust.ListOptions get listOptions => rust.ListOptions(
         showHidden: showHidden,
@@ -58,6 +60,7 @@ class AppSettingsState {
     int? defaultCompressionLevel,
     List<String>? bookmarks,
     bool? showDebugMonitor,
+    bool? showSplashAnimation,
   }) {
     return AppSettingsState(
       themeMode: themeMode ?? this.themeMode,
@@ -71,6 +74,7 @@ class AppSettingsState {
           defaultCompressionLevel ?? this.defaultCompressionLevel,
       bookmarks: bookmarks ?? this.bookmarks,
       showDebugMonitor: showDebugMonitor ?? this.showDebugMonitor,
+      showSplashAnimation: showSplashAnimation ?? this.showSplashAnimation,
     );
   }
 }
@@ -84,6 +88,7 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
   static const _kLevel = 'default_level';
   static const _kBookmarks = 'bookmarks';
   static const _kDebugMonitor = 'show_debug_monitor';
+  static const _kShowSplash = 'show_splash_animation';
 
   @override
   AppSettingsState build() {
@@ -98,16 +103,21 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
     final viewIdx = prefs.getInt(_kView) ?? ViewMode.list.index;
     final formatIdx = prefs.getInt(_kFormat) ?? rust.ArchiveFormat.zip.index;
 
+    final hydratedFormat = rust.ArchiveFormat
+        .values[formatIdx.clamp(0, rust.ArchiveFormat.values.length - 1)];
+
     state = state.copyWith(
       themeMode: ThemeMode.values[themeIdx.clamp(0, ThemeMode.values.length - 1)],
       viewMode: ViewMode.values[viewIdx.clamp(0, ViewMode.values.length - 1)],
       showHidden: prefs.getBool(_kHidden) ?? false,
       foldersFirst: prefs.getBool(_kFoldersFirst) ?? true,
-      defaultFormat: rust
-          .ArchiveFormat.values[formatIdx.clamp(0, rust.ArchiveFormat.values.length - 1)],
+      defaultFormat: hydratedFormat == rust.ArchiveFormat.rar
+          ? rust.ArchiveFormat.zip
+          : hydratedFormat,
       defaultCompressionLevel: prefs.getInt(_kLevel) ?? 6,
       bookmarks: prefs.getStringList(_kBookmarks) ?? state.bookmarks,
       showDebugMonitor: prefs.getBool(_kDebugMonitor) ?? false,
+      showSplashAnimation: prefs.getBool(_kShowSplash) ?? true,
     );
   }
 
@@ -141,9 +151,11 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
   }
 
   Future<void> setDefaultFormat(rust.ArchiveFormat format) async {
-    state = state.copyWith(defaultFormat: format);
+    final safeFormat =
+        format == rust.ArchiveFormat.rar ? rust.ArchiveFormat.zip : format;
+    state = state.copyWith(defaultFormat: safeFormat);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_kFormat, format.index);
+    await prefs.setInt(_kFormat, safeFormat.index);
   }
 
   Future<void> setDefaultCompressionLevel(int level) async {
@@ -169,6 +181,12 @@ class SettingsNotifier extends Notifier<AppSettingsState> {
     state = state.copyWith(showDebugMonitor: value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kDebugMonitor, value);
+  }
+
+  Future<void> setShowSplashAnimation(bool value) async {
+    state = state.copyWith(showSplashAnimation: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kShowSplash, value);
   }
 }
 

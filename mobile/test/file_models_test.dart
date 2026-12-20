@@ -21,6 +21,7 @@ void main() {
       expect(isArchiveFileName('juego.7z'), isTrue);
       expect(isArchiveFileName('codigo.tar.gz'), isTrue);
       expect(isArchiveFileName('datos.tar.zst'), isTrue);
+      expect(isArchiveFileName('respaldo.rar'), isTrue);
       expect(isArchiveFileName('paquete.apk'), isTrue);
     });
 
@@ -39,6 +40,13 @@ void main() {
       expect(formatExtension(rust.ArchiveFormat.tarBz2), '.tar.bz2');
       expect(formatExtension(rust.ArchiveFormat.tarXz), '.tar.xz');
       expect(formatExtension(rust.ArchiveFormat.tarZst), '.tar.zst');
+      expect(formatExtension(rust.ArchiveFormat.rar), '.rar');
+    });
+
+    test('excluye RAR de los formatos permitidos para compresión', () {
+      expect(compressibleArchiveFormats, isNot(contains(rust.ArchiveFormat.rar)));
+      expect(compressibleArchiveFormats, contains(rust.ArchiveFormat.zip));
+      expect(compressibleArchiveFormats, contains(rust.ArchiveFormat.sevenZ));
     });
   });
 
@@ -76,6 +84,7 @@ void main() {
       expect(archiveBaseName('/tmp/copia.TAR.BZ2'), 'copia');
       expect(archiveBaseName('/tmp/paquete.tgz'), 'paquete');
       expect(archiveBaseName('/tmp/fotos.zip'), 'fotos');
+      expect(archiveBaseName('/tmp/respaldo.RAR'), 'respaldo');
       expect(archiveBaseName('/tmp/app.v1.2.7z'), 'app.v1.2');
     });
   });

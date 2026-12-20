@@ -176,7 +176,19 @@ String categoryLabel(rust.FileCategory category) {
   };
 }
 
-/// Extensión recomendada según el formato de compresión seleccionado.
+/// Formatos permitidos al crear archivos comprimidos (excluye `.rar` porque
+/// la licencia oficial RARLAB UnRAR prohíbe implementar compresión RAR).
+const List<rust.ArchiveFormat> compressibleArchiveFormats = [
+  rust.ArchiveFormat.zip,
+  rust.ArchiveFormat.sevenZ,
+  rust.ArchiveFormat.tar,
+  rust.ArchiveFormat.tarGz,
+  rust.ArchiveFormat.tarBz2,
+  rust.ArchiveFormat.tarXz,
+  rust.ArchiveFormat.tarZst,
+];
+
+/// Extensión recomendada según el formato de archivo comprimido.
 String formatExtension(rust.ArchiveFormat format) {
   return switch (format) {
     rust.ArchiveFormat.zip => '.zip',
@@ -186,6 +198,7 @@ String formatExtension(rust.ArchiveFormat format) {
     rust.ArchiveFormat.tarBz2 => '.tar.bz2',
     rust.ArchiveFormat.tarXz => '.tar.xz',
     rust.ArchiveFormat.tarZst => '.tar.zst',
+    rust.ArchiveFormat.rar => '.rar',
   };
 }
 
@@ -199,6 +212,7 @@ String formatDisplayName(rust.ArchiveFormat format) {
     rust.ArchiveFormat.tarBz2 => 'TAR.BZ2 (Bzip2 puro Rust)',
     rust.ArchiveFormat.tarXz => 'TAR.XZ (LZMA compacto)',
     rust.ArchiveFormat.tarZst => 'TAR.ZST (Zstd ultra rápido)',
+    rust.ArchiveFormat.rar => 'RAR (Solo extracción · UnRAR)',
   };
 }
 
@@ -207,6 +221,7 @@ bool isArchiveFileName(String name) {
   final lower = name.toLowerCase();
   return lower.endsWith('.zip') ||
       lower.endsWith('.7z') ||
+      lower.endsWith('.rar') ||
       lower.endsWith('.tar') ||
       lower.endsWith('.tar.gz') ||
       lower.endsWith('.tgz') ||
@@ -239,6 +254,7 @@ String archiveBaseName(String archivePath) {
     '.tar',
     '.zip',
     '.7z',
+    '.rar',
     '.apk',
     '.jar',
   ];

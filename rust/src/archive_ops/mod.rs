@@ -5,7 +5,7 @@
 //! - `zip_ops`: ZIP (deflate/stored y cifrado AES-256).
 //! - `sevenz_ops`: 7Z (puro Rust vía `sevenz-rust2`, LZMA2 y AES-256).
 //! - `tar_ops`: TAR, TAR.GZ, TAR.BZ2 (`libbz2-rs-sys`), TAR.XZ y TAR.ZST.
-//! - `rar_ops`: módulo preparado para `.rar` con `rars` (`0.13.4`, `Apache-2.0`).
+//! - `rar_ops`: RAR (puro Rust vía `unrar-rs`, solo inspección y extracción bajo licencia UnRAR).
 
 mod common;
 pub mod rar_ops;
@@ -51,6 +51,8 @@ pub fn detect_archive_format(path: &str) -> Option<ArchiveFormat> {
         Some(ArchiveFormat::Zip)
     } else if lower.ends_with(".7z") {
         Some(ArchiveFormat::SevenZ)
+    } else if rar_ops::is_rar_path(&lower) {
+        Some(ArchiveFormat::Rar)
     } else {
         None
     }
@@ -62,9 +64,6 @@ pub fn inspect_archive(archive_path: &str, password: Option<String>) -> RResult<
     if !path.exists() {
         return Err(RArchiverError::NotFound(archive_path.to_string()));
     }
-    if rar_ops::is_rar_path(archive_path) {
-        let _ = rar_ops::inspect_rar(path, password.as_deref())?;
-    }
     let format = detect_archive_format(archive_path)
         .ok_or_else(|| RArchiverError::UnsupportedFormat(archive_path.to_string()))?;
     let archive_size_bytes = fs::metadata(path)?.len();
@@ -72,6 +71,7 @@ pub fn inspect_archive(archive_path: &str, password: Option<String>) -> RResult<
     let (entries, is_encrypted) = match format {
         ArchiveFormat::Zip => zip_ops::inspect_zip(path)?,
         ArchiveFormat::SevenZ => sevenz_ops::inspect_sevenz(path, password.as_deref())?,
+        ArchiveFormat::Rar => rar_ops::inspect_rar(path, password.as_deref())?,
         ArchiveFormat::Tar => tar_ops::inspect_tar_reader(BufReader::new(File::open(path)?))?,
         ArchiveFormat::TarGz => {
             tar_ops::inspect_tar_reader(GzDecoder::new(BufReader::new(File::open(path)?)))?
@@ -116,19 +116,9 @@ pub fn extract_archive(
         return Err(RArchiverError::NotFound(archive_path.to_string()));
     }
     let dest = Path::new(dest_dir);
-    if rar_ops::is_rar_path(archive_path) {
-        let _ = rar_ops::extract_rar(
-            path,
-            dest,
-            password.as_deref(),
-            selected_entries.as_deref(),
-            overwrite,
-        )?;
-    }
-    fs::create_dir_all(dest)?;
-
     let format = detect_archive_format(archive_path)
         .ok_or_else(|| RArchiverError::UnsupportedFormat(archive_path.to_string()))?;
+    fs::create_dir_all(dest)?;
 
     let archive_size_hint = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let guard = crate::progress_ops::begin_task(task_id, "Extrayendo", 0, archive_size_hint);
@@ -144,6 +134,14 @@ pub fn extract_archive(
             control,
         )?,
         ArchiveFormat::SevenZ => sevenz_ops::extract_sevenz(
+            path,
+            dest,
+            password.as_deref(),
+            selected_entries.as_deref(),
+            overwrite,
+            control,
+        )?,
+        ArchiveFormat::Rar => rar_ops::extract_rar(
             path,
             dest,
             password.as_deref(),
@@ -202,6 +200,13 @@ pub fn compress_entries(request: &CompressRequest) -> RResult<OperationReport> {
         ));
     }
 
+    if request.format == ArchiveFormat::Rar {
+        return Err(RArchiverError::UnsupportedFormat(
+            "La compresión en formato .rar no está soportada ni permitida por la licencia oficial RARLAB UnRAR (solo extracción)"
+                .to_string(),
+        ));
+    }
+
     let started = Instant::now();
     let out_path = Path::new(&request.output_path);
     if let Some(parent) = out_path.parent() {
@@ -254,6 +259,10 @@ pub fn compress_entries(request: &CompressRequest) -> RResult<OperationReport> {
                     Ok(res)
                 })
         }
+        ArchiveFormat::Rar => Err(RArchiverError::UnsupportedFormat(
+            "La compresión en formato .rar no está permitida por la licencia oficial RARLAB UnRAR"
+                .to_string(),
+        )),
     };
 
     let (processed_items, total_bytes) = match result {
@@ -289,9 +298,6 @@ pub fn read_archive_entry_preview(
         return Err(RArchiverError::NotFound(archive_path.to_string()));
     }
     let wanted = entry_path.replace('\\', "/");
-    if rar_ops::is_rar_path(archive_path) {
-        return rar_ops::read_rar_entry_preview(path, &wanted, password, max_bytes);
-    }
     let format = detect_archive_format(archive_path)
         .ok_or_else(|| RArchiverError::UnsupportedFormat(archive_path.to_string()))?;
 
@@ -300,6 +306,7 @@ pub fn read_archive_entry_preview(
         ArchiveFormat::SevenZ => {
             sevenz_ops::read_sevenz_entry_preview(path, &wanted, password, max_bytes)
         }
+        ArchiveFormat::Rar => rar_ops::read_rar_entry_preview(path, &wanted, password, max_bytes),
         ArchiveFormat::Tar => {
             tar_ops::read_tar_entry_preview(BufReader::new(File::open(path)?), &wanted, max_bytes)
         }

@@ -20,10 +20,11 @@ Punto de entrada pensado para humanos (desde el móvil) y asistentes de IA al in
 | Visor o editor nativo de texto / Markdown | `rust/src/text_ops.rs`, `mobile/lib/screens/text_viewer_screen.dart`, `mobile/lib/screens/text_viewer/`, `mobile/lib/screens/markdown_viewer_screen.dart`, `mobile/lib/screens/markdown_viewer/` |
 | Visores multimedia (imagen, audio y video) | `mobile/lib/screens/image_viewer_screen.dart`, `mobile/lib/screens/audio_viewer_screen.dart`, `mobile/lib/screens/audio_viewer/`, `mobile/lib/screens/video_viewer_screen.dart`, `mobile/lib/screens/video_viewer/` |
 | Inspector nativo de APK | `mobile/android/app/src/main/kotlin/com/rarchiver/app/ApkInspectorChannel.kt`, `mobile/lib/core/services/apk_inspector_service.dart`, `mobile/lib/screens/apk_inspector_screen.dart`, `mobile/lib/screens/apk_inspector/` |
-| Animación splash de inicio | `mobile/lib/widgets/crab_folder_splash.dart`, `mobile/lib/main.dart` |
+| Animaciones del cangrejo (splash, lupa y cierre) | `mobile/lib/widgets/crab_painter_shared.dart`, `mobile/lib/widgets/crab_folder_splash.dart`, `mobile/lib/widgets/crab_magnifier_loader.dart`, `mobile/lib/widgets/crab_zipper_compress.dart`, `mobile/lib/screens/storage_screen.dart`, `mobile/lib/screens/compress_screen.dart`, `mobile/lib/state/settings_provider.dart`, `mobile/lib/main.dart` |
 | Hashes o análisis de espacio | `rust/src/hash_ops.rs`, `rust/src/storage_ops.rs`, `mobile/lib/screens/hash_screen.dart`, `mobile/lib/screens/storage_screen.dart` |
 | Burbuja de rendimiento (Debug) o RAM | `rust/src/metrics_ops.rs`, `mobile/lib/widgets/debug_monitor_overlay.dart`, `mobile/lib/screens/settings_screen.dart`, `mobile/lib/state/settings_provider.dart` |
 | Permisos o intents de Android (`ACTION_VIEW`) | `mobile/android/app/src/main/AndroidManifest.xml`, `mobile/android/app/src/main/kotlin/com/rarchiver/app/MainActivity.kt`, `mobile/lib/core/services/incoming_intent_service.dart` |
+| Documentación de librerías y licencias | `THIRD_PARTY_LICENSES.md`, `mobile/lib/core/models/dependency_licenses.dart`, `mobile/lib/screens/licenses_screen.dart`, `mobile/lib/screens/settings_screen.dart`, `mobile/lib/core/router/app_router.dart` |
 | Compilación en la nube (APKs) | `.github/workflows/build-apk.yml`, `mobile/android/app/build.gradle.kts`, `rust/Cargo.toml` |
 
 ## Checklist antes de cerrar cualquier cambio

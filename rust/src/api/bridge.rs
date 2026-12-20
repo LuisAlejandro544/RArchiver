@@ -38,6 +38,7 @@ pub fn get_engine_info() -> EngineInfo {
             "TAR.BZ2 / TBZ2".to_string(),
             "TAR.XZ / TXZ".to_string(),
             "TAR.ZST / TZST".to_string(),
+            "RAR (solo extracción · UnRAR)".to_string(),
         ],
     }
 }

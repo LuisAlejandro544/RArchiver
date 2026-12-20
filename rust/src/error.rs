@@ -57,6 +57,10 @@ pub enum RArchiverError {
     #[error("Error 7Z: {0}")]
     SevenZ(String),
 
+    /// Error interno del motor RAR (UnRAR, solo descompresión).
+    #[error("Error RAR: {0}")]
+    Rar(String),
+
     /// Error al recorrer directorios recursivamente.
     #[error("Error al recorrer directorios: {0}")]
     WalkDir(#[from] walkdir::Error),
