@@ -110,6 +110,8 @@ pub struct CompressRequest {
     /// Nivel entre 0 (sin compresión / almacenar) y 9 (máxima compresión).
     pub compression_level: u8,
     pub password: Option<String>,
+    /// Identificador opcional para reportar progreso real y soportar cancelación.
+    pub task_id: Option<String>,
 }
 
 /// Resultado de una operación de compresión o extracción.
@@ -208,4 +210,19 @@ pub struct RuntimeMetrics {
     pub system_ram_available_bytes: u64,
     pub cpu_cores: u32,
     pub rust_target_arch: String,
+}
+
+/// Progreso en tiempo real de una operación larga (compresión, extracción, copia, etc.).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskProgress {
+    pub task_id: String,
+    pub processed_bytes: u64,
+    pub total_bytes: u64,
+    pub processed_items: u64,
+    pub total_items: u64,
+    pub bytes_per_second: u64,
+    pub elapsed_ms: u64,
+    pub current_item: String,
+    pub phase: String,
+    pub cancelled: bool,
 }

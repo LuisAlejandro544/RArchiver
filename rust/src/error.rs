@@ -13,6 +13,14 @@ pub enum RArchiverError {
     #[error("La ruta no existe: {0}")]
     NotFound(String),
 
+    /// Android o el sistema de archivos bloqueó el acceso a la carpeta o archivo.
+    #[error("Acceso denegado: {0}")]
+    AccessDenied(String),
+
+    /// La carpeta está corrupta, truncada, tiene un enlace roto o devolvió un error de lectura.
+    #[error("Carpeta corrupta o ilegible: {0}")]
+    CorruptedDirectory(String),
+
     /// El destino ya existe y la operación no autorizó sobrescritura.
     #[error("El archivo o carpeta ya existe: {0}")]
     AlreadyExists(String),
@@ -32,6 +40,10 @@ pub enum RArchiverError {
     /// Error de validación en los parámetros recibidos desde Flutter.
     #[error("Parámetro inválido: {0}")]
     InvalidInput(String),
+
+    /// Operación abortada explícitamente por el usuario desde la cola de tareas.
+    #[error("Operación cancelada por el usuario")]
+    Cancelled,
 
     /// Error estándar de entrada/salida del sistema operativo.
     #[error("Error de E/S: {0}")]

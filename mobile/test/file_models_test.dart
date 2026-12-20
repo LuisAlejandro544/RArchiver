@@ -139,4 +139,148 @@ void main() {
       expect(formatDuration(const Duration(seconds: -12)), '0:00');
     });
   });
+
+  group('classifyDirectoryError', () {
+    test('detecta acceso denegado en español e inglés', () {
+      expect(
+        classifyDirectoryError('Acceso denegado: /storage/emulated/0/Android/data'),
+        DirectoryErrorKind.accessDenied,
+      );
+      expect(
+        classifyDirectoryError('Permission denied (os error 13)'),
+        DirectoryErrorKind.accessDenied,
+      );
+      expect(
+        directoryErrorTitle(DirectoryErrorKind.accessDenied),
+        'Acceso denegado',
+      );
+    });
+
+    test('detecta carpeta corrupta o ilegible y errores de E/S', () {
+      expect(
+        classifyDirectoryError('Carpeta corrupta o ilegible: /sdcard/rota'),
+        DirectoryErrorKind.corrupted,
+      );
+      expect(
+        classifyDirectoryError('Input/output error (os error 5)'),
+        DirectoryErrorKind.corrupted,
+      );
+      expect(
+        classifyDirectoryError('Not a directory (os error 20)'),
+        DirectoryErrorKind.corrupted,
+      );
+      expect(
+        directoryErrorTitle(DirectoryErrorKind.corrupted),
+        'Carpeta corrupta o ilegible',
+      );
+    });
+
+    test('clasifica carpeta inexistente y errores genéricos', () {
+      expect(
+        classifyDirectoryError('La ruta no existe: /tmp/fantasma'),
+        DirectoryErrorKind.notFound,
+      );
+      expect(
+        classifyDirectoryError('Fallo desconocido'),
+        DirectoryErrorKind.generic,
+      );
+    });
+  });
+
+  group('progreso y cancelación', () {
+    test('formatea velocidad de transferencia en B/s, KB/s, MB/s y GB/s', () {
+      expect(formatTransferSpeed(0), '0 B/s');
+      expect(formatTransferSpeed(500), '500 B/s');
+      expect(formatTransferSpeed(2048), '2.00 KB/s');
+      expect(formatTransferSpeed(15 * 1024 * 1024), '15.0 MB/s');
+    });
+
+    test('calcula ETA legible a partir de bytes pendientes y velocidad', () {
+      expect(formatEta(0, 1024), 'Calculando...');
+      expect(formatEta(1024, 0), 'Calculando...');
+      expect(formatEta(5000, 1000), '5 s');
+      expect(formatEta(125 * 1024, 1024), '2m 05s');
+    });
+
+    test('detecta errores de cancelación en español e inglés', () {
+      expect(isCancelledError('Operación cancelada por el usuario'), isTrue);
+      expect(isCancelledError('Task cancelled'), isTrue);
+      expect(isCancelledError('Permiso denegado'), isFalse);
+    });
+  });
+
+  group('video, markdown y apk', () {
+    test('reconoce extensiones de video, markdown y apk', () {
+      expect(isVideoFileName('clip.mp4'), isTrue);
+      expect(isVideoFileName('pelicula.MKV'), isTrue);
+      expect(isVideoFileName('foto.jpg'), isFalse);
+
+      expect(isMarkdownFileName('README.md'), isTrue);
+      expect(isMarkdownFileName('guia.MARKDOWN'), isTrue);
+      expect(isMarkdownFileName('nota.txt'), isFalse);
+
+      expect(isApkFileName('RArchiver-arm64-v8a-release.apk'), isTrue);
+      expect(isApkFileName('respaldo.zip'), isFalse);
+    });
+
+    test('extrae ABIs, conteo de DEX y firma de entradas APK', () {
+      final entries = [
+        rust.ArchiveEntry(
+          name: 'classes.dex',
+          path: 'classes.dex',
+          isDir: false,
+          uncompressedSize: BigInt.from(1000),
+          compressedSize: BigInt.from(500),
+          encrypted: false,
+        ),
+        rust.ArchiveEntry(
+          name: 'classes2.dex',
+          path: 'classes2.dex',
+          isDir: false,
+          uncompressedSize: BigInt.from(900),
+          compressedSize: BigInt.from(450),
+          encrypted: false,
+        ),
+        rust.ArchiveEntry(
+          name: 'librarchiver_core.so',
+          path: 'lib/arm64-v8a/librarchiver_core.so',
+          isDir: false,
+          uncompressedSize: BigInt.from(2000),
+          compressedSize: BigInt.from(1000),
+          encrypted: false,
+        ),
+        rust.ArchiveEntry(
+          name: 'librarchiver_core.so',
+          path: 'lib/armeabi-v7a/librarchiver_core.so',
+          isDir: false,
+          uncompressedSize: BigInt.from(1800),
+          compressedSize: BigInt.from(900),
+          encrypted: false,
+        ),
+        rust.ArchiveEntry(
+          name: 'resources.arsc',
+          path: 'resources.arsc',
+          isDir: false,
+          uncompressedSize: BigInt.from(300),
+          compressedSize: BigInt.from(300),
+          encrypted: false,
+        ),
+        rust.ArchiveEntry(
+          name: 'CERT.RSA',
+          path: 'META-INF/CERT.RSA',
+          isDir: false,
+          uncompressedSize: BigInt.from(400),
+          compressedSize: BigInt.from(300),
+          encrypted: false,
+        ),
+      ];
+
+      final stats = extractApkArchiveStats(entries);
+      expect(stats.dexCount, 2);
+      expect(stats.abis, ['arm64-v8a', 'armeabi-v7a']);
+      expect(stats.hasResourcesArsc, isTrue);
+      expect(stats.hasSignature, isTrue);
+      expect(stats.fileCount, 6);
+    });
+  });
 }

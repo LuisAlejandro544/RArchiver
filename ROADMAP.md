@@ -20,20 +20,31 @@ Hoja de ruta viva del proyecto, ordenada por impacto real para uso diario en tel
 - [x] Correcciones de estabilidad: limpieza automática de `cacheDir/incoming/` en `MainActivity.kt`, nombres de carpeta correctos para `.tar.*` (`archiveBaseName`), propagación de errores en `WalkDir`, limpieza de archivos parciales y fallback `CrossesDevices` en `move_entries`.
 - [x] **Visor nativo de imágenes (`image_viewer_screen.dart`):** zoom, rotación, navegación entre hermanas y vista previa directa dentro de comprimidos sin extraer (`api_read_archive_binary_preview`).
 - [x] **Reproductor nativo de audio (`audio_viewer_screen.dart`):** reproducción local y desde comprimidos (con limpieza temporal automática) usando `audioplayers` (`^6.8.1`, licencia MIT).
+- [x] **Errores claros de carpetas:** detección tipada en Rust (`AccessDenied` / `CorruptedDirectory` usando `symlink_metadata`, códigos POSIX y symlinks rotos) y vista dedicada en Flutter (**Acceso denegado** / **Carpeta corrupta o ilegible** con botones *Subir* y *Reintentar*).
+- [x] **Refactorización modular:** división de `archive_ops.rs` en `rust/src/archive_ops/` (incluyendo `rar_ops.rs` preparado para `rars`), `explorer_screen.dart` en `explorer/`, `text_viewer_screen.dart` en `text_viewer/` y `audio_viewer_screen.dart` en `audio_viewer/` sin cambiar diseño ni firmas FFI.
+- [x] **Progreso real y botón Abortar en Cola de Tareas:** módulo `rust/src/progress_ops.rs` conectado a compresión, extracción, copia, movimiento y borrado, con velocidad real (`KB/s`/`MB/s`), porcentaje, bytes procesados/totales, ETA, archivo actual y cancelación cooperativa.
+- [x] **Visor nativo de videos (`video_viewer_screen.dart`):** reproducción local y desde comprimidos (extracción temporal autolimpiable) con `video_player` (`^2.14.1`, `BSD-3-Clause`).
+- [x] **Visor nativo de Markdown (`markdown_viewer_screen.dart`):** renderizado en tema obsidiana/cobre con `flutter_markdown_plus` (`^1.1.0`, `BSD-3-Clause`), índice de encabezados (TOC), vista previa en comprimidos y salto al editor de texto.
+- [x] **Inspector nativo de APK (`apk_inspector_screen.dart` + `ApkInspectorChannel.kt`):** metadatos Android reales (`PackageManager.getPackageArchiveInfo`), icono, `minSdk`/`targetSdk`, permisos, ABIs nativas, cantidad de DEX, firma básica e instalación/exploración ZIP.
+- [x] **Animación splash (`CrabFolderSplash`):** escena `CustomPainter` de un cangrejo color cobre entrando en una carpeta al abrir la app (~2.4 s, omitible con un toque).
 
 ---
 
 ## Corto plazo (v0.2 — Estabilidad y experiencia diaria)
 
 - [ ] **Firma de publicación (keystore propio):** configurar secretos de GitHub Actions (`KEYSTORE_BASE64`, alias y contraseñas) para firmar APKs listos para Uptodown sin usar la firma debug temporal.
-- [ ] **Soporte `.rar` (comprimir y extraer):** integrar la crate pura en Rust `rars` (`0.13.4`, `Apache-2.0`) una vez verificadas sus firmas exactas de API en código fuente y compilación real con `cargo` (CI/rama dedicada).
-- [ ] **Progreso real en operaciones largas:** enviar eventos/streams desde Rust (`StreamSink` de FRB) para compresión, extracción, copia, borrado y escaneo de espacio, con botón de **cancelar**.
+- [ ] **Activar soporte `.rar` en CI (`archive_ops/rar_ops.rs`):** añadir `rars = "0.13.4"` (`Apache-2.0`) en una rama de prueba con GitHub Actions para verificar firmas literales de `ExtractedEntryMeta`, `ArchiveMemberDetail` y `Builder` con `cargo`.
+- [ ] **Progreso en analizador de espacio:** extender `progress_ops.rs` al escaneo paralelo de almacenamiento (`storage_ops.rs`).
 - [ ] **Edición incremental y búsqueda mejorada en visor de texto:**
   - Salto directo por número de línea.
   - Resaltado de sintaxis ligero para `json`, `xml`, `yaml`, `toml`, `dart`, `rs`, `kt`, `log`.
   - Detección de codificaciones comunes además de UTF-8 (Latin-1 / Windows-1252) de solo lectura.
 - [ ] **Opciones adicionales ante conflictos:** añadir *Omitir* y *Renombrar automáticamente* junto a la confirmación de sobrescritura actual.
-- [ ] **Registro de logs internos en Ajustes (Debug):** visor simple de errores recientes y resultados de operaciones para diagnosticar fallos desde el teléfono sin PC.
+- [ ] **Suite de herramientas Debug en Ajustes:**
+  - Registro de logs internos persistente (errores recientes y tiempos FFI).
+  - Inspector de caché temporal (`incoming/`, audio preview) con limpieza manual.
+  - Benchmark rápido de E/S, compresión y hashes (sin `persist.sys.*`).
+  - Simulador de errores de carpeta / vista de permisos Android (`MANAGE_EXTERNAL_STORAGE`).
 
 ---
 
@@ -50,6 +61,7 @@ Hoja de ruta viva del proyecto, ordenada por impacto real para uso diario en tel
 
 ## Largo plazo (v0.4+ — Funciones avanzadas)
 
+- [ ] **Visores nativos adicionales:** visor Hex/binario en Rust, inspector de bases de datos SQLite, visor de PDF y previsualizador de SVG/HTML seguro.
 - [ ] **Acceso a carpetas protegidas de Android:** soporte guiado con SAF (Storage Access Framework) para ubicaciones restringidas donde `MANAGE_EXTERNAL_STORAGE` no alcance.
 - [ ] **Pestaña de Apps instaladas:** respaldo de APKs instalados y consulta rápida de hashes/tamaño (sin violar políticas de marcas).
 - [ ] **Atajos en Ajustes / accesos rápidos de Android:** abrir directamente *Descargas*, *Espacio* o *Comprimir*.

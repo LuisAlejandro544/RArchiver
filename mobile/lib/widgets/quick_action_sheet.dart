@@ -15,6 +15,9 @@ class QuickActionSheet extends StatelessWidget {
     required this.onViewAsText,
     this.onViewImage,
     this.onPlayAudio,
+    this.onPlayVideo,
+    this.onViewMarkdown,
+    this.onInspectApk,
     required this.onInspectArchive,
     required this.onCompress,
     required this.onHash,
@@ -33,6 +36,9 @@ class QuickActionSheet extends StatelessWidget {
   final VoidCallback onViewAsText;
   final VoidCallback? onViewImage;
   final VoidCallback? onPlayAudio;
+  final VoidCallback? onPlayVideo;
+  final VoidCallback? onViewMarkdown;
+  final VoidCallback? onInspectApk;
   final VoidCallback onInspectArchive;
   final VoidCallback onCompress;
   final VoidCallback onHash;
@@ -48,8 +54,11 @@ class QuickActionSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = categoryColor(entry.category);
     final isArchive = !entry.isDir && isArchiveFileName(entry.name);
+    final isApk = !entry.isDir && isApkFileName(entry.name);
     final isImage = !entry.isDir && isImageFileName(entry.name);
     final isAudio = !entry.isDir && isAudioFileName(entry.name);
+    final isVideo = !entry.isDir && isVideoFileName(entry.name);
+    final isMarkdown = !entry.isDir && isMarkdownFileName(entry.name);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -104,6 +113,13 @@ class QuickActionSheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             const Divider(),
+            if (isApk && onInspectApk != null)
+              _ActionRow(
+                icon: Icons.android_rounded,
+                label: 'Inspeccionar APK (info, ABI y permisos)',
+                color: AppPalette.apk,
+                onTap: onInspectApk!,
+              ),
             if (isArchive)
               _ActionRow(
                 icon: Icons.unarchive_rounded,
@@ -124,6 +140,20 @@ class QuickActionSheet extends StatelessWidget {
                 label: 'Reproducir audio (reproductor nativo)',
                 color: AppPalette.audio,
                 onTap: onPlayAudio!,
+              ),
+            if (isVideo && onPlayVideo != null)
+              _ActionRow(
+                icon: Icons.movie_rounded,
+                label: 'Reproducir video (visor nativo)',
+                color: AppPalette.video,
+                onTap: onPlayVideo!,
+              ),
+            if (isMarkdown && onViewMarkdown != null)
+              _ActionRow(
+                icon: Icons.article_rounded,
+                label: 'Ver Markdown renderizado',
+                color: AppPalette.document,
+                onTap: onViewMarkdown!,
               ),
             if (!entry.isDir)
               _ActionRow(

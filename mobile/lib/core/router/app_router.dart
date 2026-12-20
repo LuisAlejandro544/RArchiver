@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:rarchiver/screens/apk_inspector_screen.dart';
 import 'package:rarchiver/screens/archive_viewer_screen.dart';
 import 'package:rarchiver/screens/audio_viewer_screen.dart';
 import 'package:rarchiver/screens/bookmarks_screen.dart';
@@ -16,10 +17,12 @@ import 'package:rarchiver/screens/explorer_screen.dart';
 import 'package:rarchiver/screens/hash_screen.dart';
 import 'package:rarchiver/screens/home_shell.dart';
 import 'package:rarchiver/screens/image_viewer_screen.dart';
+import 'package:rarchiver/screens/markdown_viewer_screen.dart';
 import 'package:rarchiver/screens/settings_screen.dart';
 import 'package:rarchiver/screens/storage_screen.dart';
 import 'package:rarchiver/screens/tasks_screen.dart';
 import 'package:rarchiver/screens/text_viewer_screen.dart';
+import 'package:rarchiver/screens/video_viewer_screen.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -124,6 +127,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ? state.extra as AudioViewerArgs
               : AudioViewerArgs(filePath: state.extra as String?);
           return AudioViewerScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/video-viewer',
+        builder: (context, state) {
+          final args = state.extra is VideoViewerArgs
+              ? state.extra as VideoViewerArgs
+              : VideoViewerArgs(filePath: state.extra as String?);
+          return VideoViewerScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/markdown-viewer',
+        builder: (context, state) {
+          final args = state.extra is MarkdownViewerArgs
+              ? state.extra as MarkdownViewerArgs
+              : MarkdownViewerArgs(filePath: state.extra as String?);
+          return MarkdownViewerScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/apk-inspector',
+        builder: (context, state) {
+          final path = state.extra as String? ?? '';
+          return ApkInspectorScreen(apkPath: path);
         },
       ),
     ],

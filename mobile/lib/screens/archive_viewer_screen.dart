@@ -14,7 +14,9 @@ import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/screens/audio_viewer_screen.dart';
 import 'package:rarchiver/screens/image_viewer_screen.dart';
+import 'package:rarchiver/screens/markdown_viewer_screen.dart';
 import 'package:rarchiver/screens/text_viewer_screen.dart';
+import 'package:rarchiver/screens/video_viewer_screen.dart';
 import 'package:rarchiver/src/rust/models.dart' as rust;
 import 'package:rarchiver/state/tasks_provider.dart';
 import 'package:rarchiver/widgets/confirm_dialogs.dart';
@@ -98,6 +100,7 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
         password: pwd,
         selectedEntries: onlySelected ? _selected.toList() : null,
         overwrite: overwrite,
+        taskId: taskId,
       );
       tasks.completeTask(
         taskId,
@@ -111,6 +114,14 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
         ),
       );
     } catch (err) {
+      if (isCancelledError(err)) {
+        tasks.markCancelled(taskId);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Extracción cancelada')),
+        );
+        return;
+      }
       tasks.failTask(taskId, err.toString());
       if (!mounted) return;
       if (!overwrite && isAlreadyExistsError(err)) {
@@ -263,9 +274,16 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                         itemBuilder: (context, idx) {
                           final item = summary.entries[idx];
                           final checked = _selected.contains(item.path);
+                          final canPreviewMarkdown = !item.isDir && isMarkdownFileName(item.name);
                           final canPreviewText = !item.isDir && isTextFileName(item.name);
                           final canPreviewImage = !item.isDir && isImageFileName(item.name);
                           final canPreviewAudio = !item.isDir && isAudioFileName(item.name);
+                          final canPreviewVideo = !item.isDir && isVideoFileName(item.name);
+                          final canPreviewAny = canPreviewMarkdown ||
+                              canPreviewText ||
+                              canPreviewImage ||
+                              canPreviewAudio ||
+                              canPreviewVideo;
 
                           void openPreview() {
                             if (canPreviewImage) {
@@ -282,6 +300,26 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                               context.push(
                                 '/audio-viewer',
                                 extra: AudioViewerArgs(
+                                  archivePath: widget.archivePath,
+                                  archiveEntryPath: item.path,
+                                  password: _password,
+                                  displayName: item.name,
+                                ),
+                              );
+                            } else if (canPreviewVideo) {
+                              context.push(
+                                '/video-viewer',
+                                extra: VideoViewerArgs(
+                                  archivePath: widget.archivePath,
+                                  archiveEntryPath: item.path,
+                                  password: _password,
+                                  displayName: item.name,
+                                ),
+                              );
+                            } else if (canPreviewMarkdown) {
+                              context.push(
+                                '/markdown-viewer',
+                                extra: MarkdownViewerArgs(
                                   archivePath: widget.archivePath,
                                   archiveEntryPath: item.path,
                                   password: _password,
@@ -330,25 +368,37 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                                   ? 'Carpeta'
                                   : '${formatBytes(item.uncompressedSize.toInt())} → ${formatBytes(item.compressedSize.toInt())}',
                             ),
-                            trailing: (canPreviewText || canPreviewImage || canPreviewAudio)
+                            trailing: canPreviewAny
                                 ? IconButton(
                                     tooltip: canPreviewImage
                                         ? 'Previsualizar imagen'
                                         : canPreviewAudio
                                             ? 'Reproducir audio'
-                                            : 'Previsualizar texto',
+                                            : canPreviewVideo
+                                                ? 'Reproducir video'
+                                                : canPreviewMarkdown
+                                                    ? 'Ver Markdown'
+                                                    : 'Previsualizar texto',
                                     icon: Icon(
                                       canPreviewImage
                                           ? Icons.image_outlined
                                           : canPreviewAudio
                                               ? Icons.audiotrack_rounded
-                                              : Icons.visibility_outlined,
+                                              : canPreviewVideo
+                                                  ? Icons.movie_outlined
+                                                  : canPreviewMarkdown
+                                                      ? Icons.article_rounded
+                                                      : Icons.visibility_outlined,
                                       size: 20,
                                       color: canPreviewImage
                                           ? AppPalette.image
                                           : canPreviewAudio
                                               ? AppPalette.audio
-                                              : AppPalette.code,
+                                              : canPreviewVideo
+                                                  ? AppPalette.video
+                                                  : canPreviewMarkdown
+                                                      ? AppPalette.document
+                                                      : AppPalette.code,
                                     ),
                                     onPressed: openPreview,
                                   )
@@ -362,7 +412,7 @@ class _ArchiveViewerScreenState extends ConsumerState<ArchiveViewerScreen> {
                                         : AppPalette.other,
                                   ),
                             onTap: () {
-                              if (canPreviewText || canPreviewImage || canPreviewAudio) {
+                              if (canPreviewAny) {
                                 openPreview();
                               } else {
                                 setState(() {

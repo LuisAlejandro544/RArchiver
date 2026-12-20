@@ -17,31 +17,39 @@ Gestor de archivos, visor nativo de texto y archivador móvil para Android (`.ap
 
 ## Características principales
 
-- **Explorador multipestaña:** navegación con barra de ruta táctil, entrada automática al crear una nueva carpeta, creación de archivos con cualquier extensión (`.txt`, `.json`, etc.), búsqueda recursiva en Rust, ordenamiento, archivos ocultos, selección múltiple, portapapeles de copiar/mover con confirmación de sobrescritura, vista lista/cuadrícula y apertura directa de archivos comprimidos enviados por otras apps (`ACTION_VIEW`) con limpieza automática de `cacheDir/incoming/`.
-- **Compresión y extracción:** `ZIP` (AES-256), `7Z` (AES-256 + LZMA2), `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ` y `TAR.ZST` con protección anti Zip-Slip, detección real de cifrado por entrada, extracción selectiva, nombres de carpeta correctos para extensiones dobles (`.tar.*`) y confirmación antes de sobrescribir.
+- **Animación de bienvenida (`CrabFolderSplash`):** al iniciar la app, un cangrejo color cobre camina y salta dentro de una carpeta antes de abrir la interfaz (toca para omitir).
+- **Explorador multipestaña:** navegación con barra de ruta táctil, entrada automática al crear una nueva carpeta, creación de archivos con cualquier extensión (`.txt`, `.json`, etc.), búsqueda recursiva en Rust, ordenamiento, archivos ocultos, selección múltiple, portapapeles de copiar/mover con confirmación de sobrescritura, vista lista/cuadrícula, estados claros para carpetas con **Acceso denegado** o **Carpeta corrupta o ilegible** (incluyendo symlinks rotos y errores de E/S) y apertura directa de archivos comprimidos enviados por otras apps (`ACTION_VIEW`) con limpieza automática de `cacheDir/incoming/`.
+- **Compresión y extracción (motor modular):** `ZIP` (AES-256), `7Z` (AES-256 + LZMA2), `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ` y `TAR.ZST` con protección anti Zip-Slip, detección real de cifrado por entrada, extracción selectiva, nombres de carpeta correctos para extensiones dobles (`.tar.*`) y confirmación antes de sobrescribir.
+- **Cola de tareas con progreso real y abortar (`progress_ops.rs`):** las operaciones de compresión, extracción, copia, movimiento y borrado reportan velocidad real (`KB/s` o `MB/s`), porcentaje, bytes procesados/totales, ETA, archivo actual y botón **Abortar** mediante cancelación cooperativa segura en 32 y 64 bits.
 - **Visor y editor nativo de texto (Rust):** lectura paginada por ventanas UTF-8 (128 KB por página, sin agotar RAM en logs grandes), detección automática de binarios, búsqueda streaming con salto a la línea coincidente, vista previa dentro de `ZIP`/`7Z`/`TAR` sin extraer, ajustes de lectura (fuente, ajuste de línea, números de línea, monoespaciada) y edición segura con guardado atómico hasta 2 MB.
+- **Visor nativo de Markdown (`.md`):** renderizado limpio con `flutter_markdown_plus` (`BSD-3-Clause`) en el tema obsidiana/cobre, índice de encabezados (TOC), ajuste de fuente, copia rápida, salto al editor de texto y vista previa sin extraer desde comprimidos.
 - **Visor nativo de imágenes:** zoom/paneo táctil, doble toque, rotación en pasos de 90°, navegación entre imágenes de la carpeta, panel de metadatos, compartir, hash y vista previa directa dentro de comprimidos sin extraer (`api_read_archive_binary_preview` con tope de 12 MB).
 - **Reproductor nativo de audio (`audioplayers`):** reproducción local y vista previa desde comprimidos (extracción temporal aislada con limpieza automática al salir), barra de progreso, salto ±10 s, repetición, velocidad (`0.75x`–`2.0x`), navegación entre pistas vecinas, compartir y hash.
+- **Reproductor nativo de video (`video_player`):** reproducción local y vista previa temporal desde comprimidos (con limpieza en `dispose()`), controles táctiles, salto ±10 s, velocidad (`0.5x`–`2.0x`), silencio, bucle, pantalla completa horizontal y navegación entre videos de la carpeta.
+- **Inspector nativo de APK (`ApkInspectorChannel.kt` + Rust):** combina `PackageManager.getPackageArchiveInfo` en Kotlin (icono, nombre, paquete, versión, `minSdk`/`targetSdk` y permisos) con el análisis ZIP en Rust (ABIs nativas en `lib/*/`, cantidad de archivos `.dex`, recursos y firma básica), además de botones para **Instalar**, **Explorar ZIP**, **Hashes** y **Compartir**.
 - **Integridad de archivos:** cálculo streaming de `CRC32`, `MD5`, `SHA-256` y `BLAKE3` en una sola pasada con comparador.
 - **Análisis de almacenamiento:** escaneo paralelo con `rayon` agrupado por categorías y lista de archivos más pesados.
 - **Burbuja de rendimiento (Debug):** activable en **Ajustes → Herramientas de desarrollo**, sin permisos `SYSTEM_ALERT_WINDOW`. Muestra en vivo FPS, tiempo por fotograma, latencia FFI Rust↔Flutter, heap activo/pico/bloques del motor Rust (`TrackingAllocator`), RAM total del proceso (RSS), hilos/núcleos CPU y RAM libre vs. total del teléfono (`/proc/meminfo`).
 
-> **Estado de `.rar`:** aún no está integrado en `Cargo.toml`. Se evaluó la crate pura en Rust `rars` (`0.13.4`, licencia `Apache-2.0`), pero queda pendiente de verificar sus firmas exactas de API y compilarla con `cargo` (ver `ROADMAP.md`).
+> **Estado de `.rar`:** el módulo `rust/src/archive_ops/rar_ops.rs` ya está preparado y devuelve un mensaje explícito sin fallbacks falsos. La crate pura en Rust `rars` (`0.13.4`, licencia `Apache-2.0`) aún no se agregó a `[dependencies]` en `Cargo.toml` porque este entorno no tiene `cargo` y las firmas literales de `ExtractedEntryMeta` / `ArchiveMemberDetail` / `Builder` deben verificarse en una rama de CI antes de activarla en el APK (ver `ROADMAP.md`).
 
 ## Pantallas incluidas
 
-1. **Explorar** (`explorer_screen.dart`)
+1. **Explorar** (`explorer_screen.dart` + `explorer/`)
 2. **Espacio** (`storage_screen.dart`)
 3. **Favoritos** (`bookmarks_screen.dart`)
 4. **Tareas** (`tasks_screen.dart`)
 5. **Visor de comprimidos** (`archive_viewer_screen.dart`)
 6. **Crear archivo comprimido** (`compress_screen.dart`)
-7. **Visor y editor de texto** (`text_viewer_screen.dart`)
-8. **Visor de imágenes** (`image_viewer_screen.dart`)
-9. **Reproductor de audio** (`audio_viewer_screen.dart`)
-10. **Verificar integridad** (`hash_screen.dart`)
-11. **Ajustes** (`settings_screen.dart`)
-12. **Contenedor de navegación** (`home_shell.dart` con `StatefulShellRoute.indexedStack`)
+7. **Visor y editor de texto** (`text_viewer_screen.dart` + `text_viewer/`)
+8. **Visor de Markdown** (`markdown_viewer_screen.dart` + `markdown_viewer/`)
+9. **Visor de imágenes** (`image_viewer_screen.dart`)
+10. **Reproductor de audio** (`audio_viewer_screen.dart` + `audio_viewer/`)
+11. **Reproductor de video** (`video_viewer_screen.dart` + `video_viewer/`)
+12. **Inspector de APK** (`apk_inspector_screen.dart` + `apk_inspector/`)
+13. **Verificar integridad** (`hash_screen.dart`)
+14. **Ajustes** (`settings_screen.dart`)
+15. **Contenedor de navegación** (`home_shell.dart` con `StatefulShellRoute.indexedStack`)
 
 ## Inicio rápido: cómo generar los 2 APKs Release (sin PC)
 

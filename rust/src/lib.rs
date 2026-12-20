@@ -10,6 +10,7 @@ pub mod fs_ops;
 pub mod hash_ops;
 pub mod metrics_ops;
 pub mod models;
+pub mod progress_ops;
 pub mod storage_ops;
 pub mod text_ops;
 

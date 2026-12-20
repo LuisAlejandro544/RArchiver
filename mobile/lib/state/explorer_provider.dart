@@ -41,6 +41,7 @@ class ExplorerState {
     this.selectedPaths = const {},
     this.isLoading = false,
     this.errorMessage,
+    this.errorKind,
     this.clipboard,
     this.searchQuery = '',
     this.isSearching = false,
@@ -52,6 +53,7 @@ class ExplorerState {
   final Set<String> selectedPaths;
   final bool isLoading;
   final String? errorMessage;
+  final DirectoryErrorKind? errorKind;
   final ExplorerClipboard? clipboard;
   final String searchQuery;
   final bool isSearching;
@@ -66,6 +68,7 @@ class ExplorerState {
     Set<String>? selectedPaths,
     bool? isLoading,
     String? errorMessage,
+    DirectoryErrorKind? errorKind,
     bool clearError = false,
     ExplorerClipboard? clipboard,
     bool clearClipboard = false,
@@ -79,6 +82,7 @@ class ExplorerState {
       selectedPaths: selectedPaths ?? this.selectedPaths,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      errorKind: clearError ? null : (errorKind ?? this.errorKind),
       clipboard: clearClipboard ? null : (clipboard ?? this.clipboard),
       searchQuery: searchQuery ?? this.searchQuery,
       isSearching: isSearching ?? this.isSearching,
@@ -110,9 +114,12 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
       );
     } catch (err) {
       if (!ref.mounted) return;
+      final kind = classifyDirectoryError(err);
       state = state.copyWith(
+        entries: const [],
         isLoading: false,
         errorMessage: err.toString(),
+        errorKind: kind,
       );
     }
   }
@@ -215,12 +222,14 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
           clip.paths,
           state.currentPath,
           overwrite: overwrite,
+          taskId: taskId,
         );
       } else {
         await RustService.moveEntries(
           clip.paths,
           state.currentPath,
           overwrite: overwrite,
+          taskId: taskId,
         );
         if (!ref.mounted) return PasteResult.success;
         state = state.copyWith(clearClipboard: true);
@@ -231,6 +240,12 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
       await refresh();
       return PasteResult.success;
     } catch (err) {
+      if (isCancelledError(err)) {
+        tasks.markCancelled(taskId, durationMs: sw.elapsedMilliseconds);
+        if (!ref.mounted) return PasteResult.error;
+        await refresh();
+        return PasteResult.error;
+      }
       tasks.failTask(taskId, err.toString());
       if (!ref.mounted) return PasteResult.error;
       if (isAlreadyExistsError(err)) {
@@ -287,13 +302,19 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
     );
     final sw = Stopwatch()..start();
     try {
-      await RustService.deleteEntries(paths);
+      await RustService.deleteEntries(paths, taskId: taskId);
       sw.stop();
       tasks.completeTask(taskId, durationMs: sw.elapsedMilliseconds);
       if (!ref.mounted) return;
       state = state.copyWith(selectedPaths: const {});
       await refresh();
     } catch (err) {
+      if (isCancelledError(err)) {
+        tasks.markCancelled(taskId, durationMs: sw.elapsedMilliseconds);
+        if (!ref.mounted) return;
+        await refresh();
+        return;
+      }
       tasks.failTask(taskId, err.toString());
       if (!ref.mounted) return;
       state = state.copyWith(errorMessage: err.toString());
@@ -322,7 +343,11 @@ class ExplorerNotifier extends Notifier<ExplorerState> {
       state = state.copyWith(entries: hits, isLoading: false);
     } catch (err) {
       if (!ref.mounted) return;
-      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: err.toString(),
+        errorKind: classifyDirectoryError(err),
+      );
     }
   }
 }

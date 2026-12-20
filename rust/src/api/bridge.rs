@@ -10,8 +10,10 @@ use crate::hash_ops;
 use crate::metrics_ops;
 use crate::models::{
     ArchiveSummary, CompressRequest, EngineInfo, FileEntry, FileHashReport, ListOptions,
-    OperationReport, RuntimeMetrics, StorageAnalysis, TextFileChunk, TextSaveReport, TextSearchHit,
+    OperationReport, RuntimeMetrics, StorageAnalysis, TaskProgress, TextFileChunk, TextSaveReport,
+    TextSearchHit,
 };
+use crate::progress_ops;
 use crate::storage_ops;
 use crate::text_ops;
 
@@ -61,8 +63,8 @@ pub fn api_rename_entry(path: String, new_name: String) -> Result<FileEntry, Str
 }
 
 /// Elimina recursivamente archivos o carpetas seleccionadas.
-pub fn api_delete_entries(paths: Vec<String>) -> Result<u64, String> {
-    fs_ops::delete_entries(&paths).map_err(|e| e.to_string())
+pub fn api_delete_entries(paths: Vec<String>, task_id: Option<String>) -> Result<u64, String> {
+    fs_ops::delete_entries(&paths, task_id.as_deref()).map_err(|e| e.to_string())
 }
 
 /// Copia archivos o carpetas al directorio de destino.
@@ -70,8 +72,10 @@ pub fn api_copy_entries(
     sources: Vec<String>,
     dest_dir: String,
     overwrite: bool,
+    task_id: Option<String>,
 ) -> Result<u64, String> {
-    fs_ops::copy_entries(&sources, &dest_dir, overwrite).map_err(|e| e.to_string())
+    fs_ops::copy_entries(&sources, &dest_dir, overwrite, task_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 /// Mueve archivos o carpetas al directorio de destino.
@@ -79,8 +83,10 @@ pub fn api_move_entries(
     sources: Vec<String>,
     dest_dir: String,
     overwrite: bool,
+    task_id: Option<String>,
 ) -> Result<u64, String> {
-    fs_ops::move_entries(&sources, &dest_dir, overwrite).map_err(|e| e.to_string())
+    fs_ops::move_entries(&sources, &dest_dir, overwrite, task_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 /// Busca archivos recursivamente a partir de `root_path`.
@@ -109,6 +115,7 @@ pub fn api_extract_archive(
     password: Option<String>,
     selected_entries: Option<Vec<String>>,
     overwrite: bool,
+    task_id: Option<String>,
 ) -> Result<OperationReport, String> {
     archive_ops::extract_archive(
         &archive_path,
@@ -116,6 +123,7 @@ pub fn api_extract_archive(
         password,
         selected_entries,
         overwrite,
+        task_id.as_deref(),
     )
     .map_err(|e| e.to_string())
 }
@@ -198,4 +206,14 @@ pub fn api_save_text_file(file_path: String, content: String) -> Result<TextSave
 /// Devuelve métricas reales de memoria de Rust, RSS del proceso y RAM del dispositivo.
 pub fn api_get_runtime_metrics() -> Result<RuntimeMetrics, String> {
     Ok(metrics_ops::get_runtime_metrics())
+}
+
+/// Consulta el progreso en tiempo real (bytes, velocidad y elemento actual) de una tarea.
+pub fn api_get_task_progress(task_id: String) -> Result<Option<TaskProgress>, String> {
+    Ok(progress_ops::get_task_progress(&task_id))
+}
+
+/// Solicita la cancelación cooperativa de una tarea activa por su `task_id`.
+pub fn api_cancel_task(task_id: String) -> Result<bool, String> {
+    Ok(progress_ops::cancel_task(&task_id))
 }

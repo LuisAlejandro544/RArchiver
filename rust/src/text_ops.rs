@@ -464,6 +464,7 @@ mod tests {
             format: ArchiveFormat::Zip,
             compression_level: 5,
             password: None,
+            task_id: None,
         })
         .expect("compress");
 

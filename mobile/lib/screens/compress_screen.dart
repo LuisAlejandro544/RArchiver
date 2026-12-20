@@ -92,6 +92,7 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
           password: (_supportsEncryption && _passwordController.text.isNotEmpty)
               ? _passwordController.text
               : null,
+          taskId: taskId,
         ),
       );
       tasks.completeTask(
@@ -105,10 +106,19 @@ class _CompressScreenState extends ConsumerState<CompressScreen> {
       );
       Navigator.of(context).pop();
     } catch (err) {
-      tasks.failTask(taskId, err.toString());
+      final cancelled = isCancelledError(err);
+      if (cancelled) {
+        tasks.markCancelled(taskId);
+      } else {
+        tasks.failTask(taskId, err.toString());
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al comprimir: $err')),
+        SnackBar(
+          content: Text(
+            cancelled ? 'Compresión cancelada' : 'Error al comprimir: $err',
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);

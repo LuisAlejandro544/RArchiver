@@ -54,19 +54,24 @@ class RustService {
     return bridge.apiRenameEntry(path: path, newName: newName);
   }
 
-  static Future<BigInt> deleteEntries(List<String> paths) {
-    return bridge.apiDeleteEntries(paths: paths);
+  static Future<BigInt> deleteEntries(
+    List<String> paths, {
+    String? taskId,
+  }) {
+    return bridge.apiDeleteEntries(paths: paths, taskId: taskId);
   }
 
   static Future<BigInt> copyEntries(
     List<String> sources,
     String destDir, {
     bool overwrite = false,
+    String? taskId,
   }) {
     return bridge.apiCopyEntries(
       sources: sources,
       destDir: destDir,
       overwrite: overwrite,
+      taskId: taskId,
     );
   }
 
@@ -74,11 +79,13 @@ class RustService {
     List<String> sources,
     String destDir, {
     bool overwrite = false,
+    String? taskId,
   }) {
     return bridge.apiMoveEntries(
       sources: sources,
       destDir: destDir,
       overwrite: overwrite,
+      taskId: taskId,
     );
   }
 
@@ -112,6 +119,7 @@ class RustService {
     String? password,
     List<String>? selectedEntries,
     bool overwrite = false,
+    String? taskId,
   }) {
     return bridge.apiExtractArchive(
       archivePath: archivePath,
@@ -119,6 +127,7 @@ class RustService {
       password: password,
       selectedEntries: selectedEntries,
       overwrite: overwrite,
+      taskId: taskId,
     );
   }
 
@@ -200,5 +209,13 @@ class RustService {
 
   static Future<rust.RuntimeMetrics> getRuntimeMetrics() {
     return bridge.apiGetRuntimeMetrics();
+  }
+
+  static Future<rust.TaskProgress?> getTaskProgress(String taskId) {
+    return bridge.apiGetTaskProgress(taskId: taskId);
+  }
+
+  static Future<bool> cancelTask(String taskId) {
+    return bridge.apiCancelTask(taskId: taskId);
   }
 }

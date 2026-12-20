@@ -29,8 +29,12 @@ dependencies:
   device_info_plus: ^13.3.0
   shared_preferences: ^2.5.6
 
-  # Reproducción nativa de audio (MIT, usa motor nativo de Android)
+  # Reproducción nativa de audio y video (MIT / BSD-3-Clause, motor nativo Android)
   audioplayers: ^6.8.1
+  video_player: ^2.14.1
+
+  # Renderizado nativo de Markdown (BSD-3-Clause, sucesor comunitario de flutter_markdown)
+  flutter_markdown_plus: ^1.1.0
 
   # Formatos de fecha, utilidades de rutas e iconografía (BSD-3-Clause / MIT)
   path: ^1.9.1

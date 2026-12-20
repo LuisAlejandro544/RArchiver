@@ -11,6 +11,7 @@ import 'package:rarchiver/core/services/incoming_intent_service.dart';
 import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
 import 'package:rarchiver/state/settings_provider.dart';
+import 'package:rarchiver/widgets/crab_folder_splash.dart';
 import 'package:rarchiver/widgets/debug_monitor_overlay.dart';
 
 Future<void> main() async {
@@ -27,6 +28,8 @@ class RArchiverApp extends ConsumerStatefulWidget {
 }
 
 class _RArchiverAppState extends ConsumerState<RArchiverApp> {
+  bool _showSplash = true;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +60,13 @@ class _RArchiverAppState extends ConsumerState<RArchiverApp> {
           children: [
             if (child != null) child,
             if (settings.showDebugMonitor) const DebugMonitorOverlay(),
+            if (_showSplash)
+              CrabFolderSplash(
+                onFinished: () {
+                  if (!mounted) return;
+                  setState(() => _showSplash = false);
+                },
+              ),
           ],
         );
       },

@@ -13,7 +13,7 @@ enum ViewMode { list, grid }
 
 enum ClipboardMode { copy, move }
 
-enum TaskStatus { running, completed, failed }
+enum TaskStatus { running, completed, failed, cancelled }
 
 /// Representa una operación registrada en la pantalla de Tareas.
 class FileTask {
@@ -25,6 +25,15 @@ class FileTask {
     required this.createdAt,
     this.durationMs,
     this.errorMessage,
+    this.processedBytes = 0,
+    this.totalBytes = 0,
+    this.processedItems = 0,
+    this.totalItems = 0,
+    this.bytesPerSecond = 0,
+    this.elapsedMs = 0,
+    this.currentItem = '',
+    this.phase = '',
+    this.isCancelling = false,
   });
 
   final String id;
@@ -34,12 +43,41 @@ class FileTask {
   final DateTime createdAt;
   final int? durationMs;
   final String? errorMessage;
+  final int processedBytes;
+  final int totalBytes;
+  final int processedItems;
+  final int totalItems;
+  final int bytesPerSecond;
+  final int elapsedMs;
+  final String currentItem;
+  final String phase;
+  final bool isCancelling;
+
+  /// Fracción de progreso real `0.0..1.0` o `null` si aún es indeterminado.
+  double? get progressFraction {
+    if (totalBytes > 0) {
+      return (processedBytes / totalBytes).clamp(0.0, 1.0);
+    }
+    if (totalItems > 0) {
+      return (processedItems / totalItems).clamp(0.0, 1.0);
+    }
+    return null;
+  }
 
   FileTask copyWith({
     TaskStatus? status,
     int? durationMs,
     String? errorMessage,
     String? subtitle,
+    int? processedBytes,
+    int? totalBytes,
+    int? processedItems,
+    int? totalItems,
+    int? bytesPerSecond,
+    int? elapsedMs,
+    String? currentItem,
+    String? phase,
+    bool? isCancelling,
   }) {
     return FileTask(
       id: id,
@@ -49,6 +87,15 @@ class FileTask {
       createdAt: createdAt,
       durationMs: durationMs ?? this.durationMs,
       errorMessage: errorMessage ?? this.errorMessage,
+      processedBytes: processedBytes ?? this.processedBytes,
+      totalBytes: totalBytes ?? this.totalBytes,
+      processedItems: processedItems ?? this.processedItems,
+      totalItems: totalItems ?? this.totalItems,
+      bytesPerSecond: bytesPerSecond ?? this.bytesPerSecond,
+      elapsedMs: elapsedMs ?? this.elapsedMs,
+      currentItem: currentItem ?? this.currentItem,
+      phase: phase ?? this.phase,
+      isCancelling: isCancelling ?? this.isCancelling,
     );
   }
 }
@@ -215,6 +262,104 @@ bool isAlreadyExistsError(Object error) {
   return msg.contains('ya existe') || msg.contains('already exists');
 }
 
+/// Detecta si un error devuelto por Rust indica cancelación solicitada por el usuario.
+bool isCancelledError(Object error) {
+  final msg = error.toString().toLowerCase();
+  return msg.contains('cancelada por el usuario') ||
+      msg.contains('operación cancelada') ||
+      msg.contains('cancelled');
+}
+
+/// Formatea velocidad de transferencia en `B/s`, `KB/s`, `MB/s` o `GB/s`.
+String formatTransferSpeed(int bytesPerSecond) {
+  if (bytesPerSecond <= 0) return '0 B/s';
+  if (bytesPerSecond < 1024) return '$bytesPerSecond B/s';
+  const units = ['KB/s', 'MB/s', 'GB/s'];
+  double value = bytesPerSecond / 1024.0;
+  int index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024.0;
+    index++;
+  }
+  return '${value.toStringAsFixed(value >= 10 ? 1 : 2)} ${units[index]}';
+}
+
+/// Estima el tiempo restante legible a partir de bytes pendientes y velocidad actual.
+String formatEta(int remainingBytes, int bytesPerSecond) {
+  if (remainingBytes <= 0 || bytesPerSecond <= 0) return 'Calculando...';
+  final secs = (remainingBytes / bytesPerSecond).ceil();
+  if (secs < 60) return '$secs s';
+  final hours = secs ~/ 3600;
+  final minutes = (secs % 3600) ~/ 60;
+  final seconds = secs % 60;
+  if (hours > 0) {
+    return '${hours}h ${minutes.toString().padLeft(2, '0')}m';
+  }
+  return '${minutes}m ${seconds.toString().padLeft(2, '0')}s';
+}
+
+/// Tipo de error al intentar abrir o leer una carpeta desde el explorador.
+enum DirectoryErrorKind { accessDenied, corrupted, notFound, generic }
+
+/// Clasifica el error devuelto por Rust/Android al abrir una carpeta.
+DirectoryErrorKind classifyDirectoryError(Object error) {
+  final msg = error.toString().toLowerCase();
+  if (msg.contains('acceso denegado') ||
+      msg.contains('permission denied') ||
+      msg.contains('os error 13') ||
+      msg.contains('os error 1)') ||
+      msg.contains('eacces') ||
+      msg.contains('eperm')) {
+    return DirectoryErrorKind.accessDenied;
+  }
+  if (msg.contains('carpeta corrupta') ||
+      msg.contains('corrupta o ilegible') ||
+      msg.contains('invalid data') ||
+      msg.contains('not a directory') ||
+      msg.contains('os error 5') ||
+      msg.contains('os error 20') ||
+      msg.contains('os error 40') ||
+      msg.contains('os error 74') ||
+      msg.contains('os error 116') ||
+      msg.contains('os error 117') ||
+      msg.contains('bad message') ||
+      msg.contains('input/output error') ||
+      msg.contains('stale file handle') ||
+      msg.contains('too many levels of symbolic links')) {
+    return DirectoryErrorKind.corrupted;
+  }
+  if (msg.contains('la ruta no existe') ||
+      msg.contains('no such file or directory') ||
+      msg.contains('not found')) {
+    return DirectoryErrorKind.notFound;
+  }
+  return DirectoryErrorKind.generic;
+}
+
+/// Título breve y claro para el estado de error al abrir una carpeta.
+String directoryErrorTitle(DirectoryErrorKind kind) {
+  return switch (kind) {
+    DirectoryErrorKind.accessDenied => 'Acceso denegado',
+    DirectoryErrorKind.corrupted => 'Carpeta corrupta o ilegible',
+    DirectoryErrorKind.notFound => 'Carpeta no encontrada',
+    DirectoryErrorKind.generic => 'No se pudo abrir la carpeta',
+  };
+}
+
+/// Explicación amigable en español para mostrar debajo del título de error.
+String directoryErrorDescription(DirectoryErrorKind kind) {
+  return switch (kind) {
+    DirectoryErrorKind.accessDenied =>
+      'Android o los permisos del sistema impiden entrar a esta carpeta (por ejemplo Android/data u obb).',
+    DirectoryErrorKind.corrupted =>
+      'Esta carpeta parece dañada, tiene un enlace roto o devolvió un error de lectura en el almacenamiento.',
+    DirectoryErrorKind.notFound =>
+      'La ruta ya no existe o fue movida por otra aplicación.',
+    DirectoryErrorKind.generic =>
+      'Ocurrió un error al leer el contenido de esta ubicación.',
+  };
+}
+
 /// Formatea correctamente el conteo de elementos de una carpeta en español.
 String formatItemCount(int? count) {
   if (count == null) return 'Carpeta';
@@ -298,4 +443,93 @@ String formatDuration(Duration duration) {
     return '$hours:$mm:$ss';
   }
   return '$mm:$ss';
+}
+
+/// Determina si un archivo corresponde a un video reproducible en Android.
+bool isVideoFileName(String name) {
+  final lower = name.toLowerCase();
+  const extensions = [
+    '.mp4',
+    '.mkv',
+    '.avi',
+    '.mov',
+    '.webm',
+    '.3gp',
+    '.m4v',
+    '.ts',
+  ];
+  return extensions.any(lower.endsWith);
+}
+
+/// Determina si un archivo es documentación Markdown renderizable en el visor nativo.
+bool isMarkdownFileName(String name) {
+  final lower = name.toLowerCase();
+  return lower.endsWith('.md') || lower.endsWith('.markdown');
+}
+
+/// Determina si un archivo es un paquete instalable Android APK.
+bool isApkFileName(String name) {
+  return name.toLowerCase().endsWith('.apk');
+}
+
+/// Estadísticas estructurales extraídas del ZIP interno de un archivo `.apk`.
+class ApkArchiveStats {
+  const ApkArchiveStats({
+    required this.abis,
+    required this.dexCount,
+    required this.fileCount,
+    required this.hasResourcesArsc,
+    required this.hasSignature,
+  });
+
+  final List<String> abis;
+  final int dexCount;
+  final int fileCount;
+  final bool hasResourcesArsc;
+  final bool hasSignature;
+}
+
+/// Extrae ABIs nativas (`lib/<abi>/`), cantidad de DEX y firma básica de un APK.
+ApkArchiveStats extractApkArchiveStats(List<rust.ArchiveEntry> entries) {
+  final abiSet = <String>{};
+  int dexCount = 0;
+  int fileCount = 0;
+  bool hasResources = false;
+  bool hasSignature = false;
+
+  for (final entry in entries) {
+    if (entry.isDir) continue;
+    fileCount++;
+    final normalized = entry.path.replaceAll('\\', '/');
+    final lower = normalized.toLowerCase();
+
+    if (lower.startsWith('lib/')) {
+      final parts = normalized.split('/');
+      if (parts.length >= 3 && parts[1].isNotEmpty) {
+        abiSet.add(parts[1]);
+      }
+    }
+    if (!lower.contains('/') && lower.endsWith('.dex')) {
+      dexCount++;
+    }
+    if (lower == 'resources.arsc') {
+      hasResources = true;
+    }
+    if (lower.startsWith('meta-inf/') &&
+        (lower.endsWith('.rsa') ||
+            lower.endsWith('.dsa') ||
+            lower.endsWith('.ec') ||
+            lower.endsWith('.sf'))) {
+      hasSignature = true;
+    }
+  }
+
+  final sortedAbis = abiSet.toList()..sort();
+  return ApkArchiveStats(
+    abis: sortedAbis,
+    dexCount: dexCount,
+    fileCount: fileCount,
+    hasResourcesArsc: hasResources,
+    hasSignature: hasSignature,
+  );
 }

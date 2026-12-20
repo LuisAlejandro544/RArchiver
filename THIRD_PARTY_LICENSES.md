@@ -40,6 +40,8 @@ Todas las dependencias directas seleccionadas para **RArchiver** utilizan licenc
 | `open_filex` | `^5.0.0` | BSD-3-Clause |
 | `share_plus` | `^13.1.0` | BSD-3-Clause |
 | `audioplayers` | `^6.8.1` | MIT |
+| `video_player` | `^2.14.1` | BSD-3-Clause |
+| `flutter_markdown_plus` | `^1.1.0` | BSD-3-Clause |
 | `device_info_plus` | `^13.3.0` | BSD-3-Clause |
 | `shared_preferences` | `^2.5.6` | BSD-3-Clause |
 | `path` | `^1.9.1` | BSD-3-Clause |

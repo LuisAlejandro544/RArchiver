@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var methodChannel: MethodChannel? = null
+    private var apkInspectorChannel: ApkInspectorChannel? = null
     private var pendingArchivePath: String? = null
     private var flutterReady: Boolean = false
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -50,6 +51,9 @@ class MainActivity : FlutterActivity() {
             }
         }
         methodChannel = channel
+        val inspector = ApkInspectorChannel(this)
+        inspector.register(flutterEngine)
+        apkInspectorChannel = inspector
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -61,6 +65,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         flutterReady = false
         ioExecutor.shutdownNow()
+        apkInspectorChannel?.dispose()
+        apkInspectorChannel = null
         methodChannel = null
         super.onDestroy()
     }

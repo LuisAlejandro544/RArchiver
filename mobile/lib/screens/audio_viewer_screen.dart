@@ -1,8 +1,7 @@
 /// Reproductor nativo de audio de RArchiver usando `audioplayers` (MIT).
 ///
-/// Reproduce pistas locales directamente mediante el motor multimedia de Android
-/// y también permite escuchar archivos de audio almacenados dentro de comprimidos
-/// extrayendo únicamente la pista seleccionada a una caché temporal autolimpiable.
+/// Gestiona la reproducción local y la extracción temporal autolimpiable
+/// desde comprimidos, delegando la interfaz a `screens/audio_viewer/`.
 library;
 
 import 'dart:async';
@@ -16,29 +15,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:rarchiver/core/models/file_models.dart';
 import 'package:rarchiver/core/services/rust_service.dart';
 import 'package:rarchiver/core/theme/app_theme.dart';
+import 'package:rarchiver/screens/audio_viewer/audio_artwork_card.dart';
+import 'package:rarchiver/screens/audio_viewer/audio_controls_card.dart';
+import 'package:rarchiver/screens/audio_viewer/audio_origin_card.dart';
+import 'package:rarchiver/screens/audio_viewer/audio_viewer_args.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// Argumentos de navegación para el reproductor nativo de audio.
-class AudioViewerArgs {
-  const AudioViewerArgs({
-    this.filePath,
-    this.siblingPaths = const [],
-    this.archivePath,
-    this.archiveEntryPath,
-    this.password,
-    this.displayName,
-  });
-
-  final String? filePath;
-  final List<String> siblingPaths;
-  final String? archivePath;
-  final String? archiveEntryPath;
-  final String? password;
-  final String? displayName;
-
-  bool get isArchivePreview =>
-      archivePath != null && archiveEntryPath != null;
-}
+export 'package:rarchiver/screens/audio_viewer/audio_viewer_args.dart';
 
 class AudioViewerScreen extends StatefulWidget {
   const AudioViewerScreen({super.key, required this.args});
@@ -132,7 +115,9 @@ class _AudioViewerScreenState extends State<AudioViewerScreen> {
     _subscriptions.add(
       _player.onPlayerComplete.listen((_) {
         if (!mounted) return;
-        if (!_loop && _playlist.length > 1 && _currentIndex < _playlist.length - 1) {
+        if (!_loop &&
+            _playlist.length > 1 &&
+            _currentIndex < _playlist.length - 1) {
           _navigateTrack(1);
         } else if (!_loop) {
           setState(() {
@@ -163,7 +148,8 @@ class _AudioViewerScreenState extends State<AudioViewerScreen> {
 
   Future<String> _extractArchiveTrack() async {
     final tempRoot = await getTemporaryDirectory();
-    final previewRoot = Directory(p.join(tempRoot.path, 'rarchiver_audio_preview'));
+    final previewRoot =
+        Directory(p.join(tempRoot.path, 'rarchiver_audio_preview'));
     if (await previewRoot.exists()) {
       await previewRoot.delete(recursive: true);
     }
@@ -257,7 +243,8 @@ class _AudioViewerScreenState extends State<AudioViewerScreen> {
 
   Future<void> _seekBy(Duration delta) async {
     if (_duration <= Duration.zero) return;
-    final targetMs = (_position + delta).inMilliseconds.clamp(0, _duration.inMilliseconds);
+    final targetMs =
+        (_position + delta).inMilliseconds.clamp(0, _duration.inMilliseconds);
     await _player.seek(Duration(milliseconds: targetMs));
   }
 
@@ -286,14 +273,18 @@ class _AudioViewerScreenState extends State<AudioViewerScreen> {
     final canPrev = hasSiblings && _currentIndex > 0;
     final canNext = hasSiblings && _currentIndex < _playlist.length - 1;
     final ext = p.extension(_title).replaceFirst('.', '').toUpperCase();
-    final maxMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
-    final sliderValue = (_draggingSlider ? _dragValueMs : _position.inMilliseconds.toDouble())
-        .clamp(0.0, maxMs);
+    final maxMs =
+        _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
+    final sliderValue =
+        (_draggingSlider ? _dragValueMs : _position.inMilliseconds.toDouble())
+            .clamp(0.0, maxMs);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          hasSiblings ? 'Audio (${_currentIndex + 1}/${_playlist.length})' : 'Reproductor de audio',
+          hasSiblings
+              ? 'Audio (${_currentIndex + 1}/${_playlist.length})'
+              : 'Reproductor de audio',
         ),
         actions: [
           if (!_isArchive && _activeFilePath != null) ...[
@@ -353,58 +344,7 @@ class _AudioViewerScreenState extends State<AudioViewerScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                   children: [
-                    // Tarjeta visual de pista con acento cobre/audio
-                    Center(
-                      child: Container(
-                        width: 210,
-                        height: 210,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppPalette.audio.withValues(alpha: 0.28),
-                              AppPalette.rustPrimary.withValues(alpha: 0.22),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(32),
-                          border: Border.all(
-                            color: AppPalette.rustBright.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              _isPlaying
-                                  ? Icons.graphic_eq_rounded
-                                  : Icons.audiotrack_rounded,
-                              size: 84,
-                              color: AppPalette.audio,
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black26,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                ext.isEmpty ? 'AUDIO' : ext,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.1,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    AudioArtworkCard(isPlaying: _isPlaying, extensionLabel: ext),
                     const SizedBox(height: 24),
                     Text(
                       _title,
@@ -426,174 +366,38 @@ class _AudioViewerScreenState extends State<AudioViewerScreen> {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 26),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                        child: Column(
-                          children: [
-                            Slider(
-                              value: sliderValue,
-                              min: 0,
-                              max: maxMs,
-                              activeColor: AppPalette.rustPrimary,
-                              onChangeStart: (val) => setState(() {
-                                _draggingSlider = true;
-                                _dragValueMs = val;
-                              }),
-                              onChanged: (val) => setState(() => _dragValueMs = val),
-                              onChangeEnd: (val) async {
-                                setState(() => _draggingSlider = false);
-                                await _player.seek(Duration(milliseconds: val.round()));
-                              },
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    formatDuration(
-                                      Duration(milliseconds: sliderValue.round()),
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    formatDuration(_duration),
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                if (hasSiblings)
-                                  IconButton(
-                                    tooltip: 'Pista anterior',
-                                    onPressed:
-                                        canPrev ? () => _navigateTrack(-1) : null,
-                                    icon: const Icon(Icons.skip_previous_rounded, size: 30),
-                                  ),
-                                IconButton(
-                                  tooltip: 'Retroceder 10 s',
-                                  onPressed: () =>
-                                      _seekBy(const Duration(seconds: -10)),
-                                  icon: const Icon(Icons.replay_10_rounded, size: 28),
-                                ),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: AppPalette.rustPrimary,
-                                    shape: const CircleBorder(),
-                                    padding: const EdgeInsets.all(18),
-                                  ),
-                                  onPressed: _togglePlayPause,
-                                  child: Icon(
-                                    _isPlaying
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    size: 34,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Adelantar 10 s',
-                                  onPressed: () =>
-                                      _seekBy(const Duration(seconds: 10)),
-                                  icon: const Icon(Icons.forward_10_rounded, size: 28),
-                                ),
-                                if (hasSiblings)
-                                  IconButton(
-                                    tooltip: 'Siguiente pista',
-                                    onPressed:
-                                        canNext ? () => _navigateTrack(1) : null,
-                                    icon: const Icon(Icons.skip_next_rounded, size: 30),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                IconButton.outlined(
-                                  tooltip: 'Repetir pista',
-                                  isSelected: _loop,
-                                  selectedIcon: const Icon(
-                                    Icons.repeat_one_rounded,
-                                    color: AppPalette.rustBright,
-                                  ),
-                                  onPressed: _toggleLoop,
-                                  icon: const Icon(Icons.repeat_rounded),
-                                ),
-                                const SizedBox(width: 12),
-                                PopupMenuButton<double>(
-                                  tooltip: 'Velocidad de reproducción',
-                                  initialValue: _playbackRate,
-                                  onSelected: _setSpeed,
-                                  itemBuilder: (_) => _speeds
-                                      .map(
-                                        (s) => PopupMenuItem<double>(
-                                          value: s,
-                                          child: Text('${s}x'),
-                                        ),
-                                      )
-                                      .toList(),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(24),
-                                      border: Border.all(
-                                        color: Theme.of(context).dividerColor,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.speed_rounded, size: 18),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          '${_playbackRate}x',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                    AudioControlsCard(
+                      sliderValueMs: sliderValue,
+                      maxDurationMs: maxMs,
+                      duration: _duration,
+                      isPlaying: _isPlaying,
+                      loop: _loop,
+                      playbackRate: _playbackRate,
+                      speeds: _speeds,
+                      hasSiblings: hasSiblings,
+                      canPrev: canPrev,
+                      canNext: canNext,
+                      onSeekStart: (val) => setState(() {
+                        _draggingSlider = true;
+                        _dragValueMs = val;
+                      }),
+                      onSeekChange: (val) => setState(() => _dragValueMs = val),
+                      onSeekEnd: (val) async {
+                        setState(() => _draggingSlider = false);
+                        await _player.seek(Duration(milliseconds: val.round()));
+                      },
+                      onTogglePlayPause: _togglePlayPause,
+                      onSeekBy: _seekBy,
+                      onPrevTrack: () => _navigateTrack(-1),
+                      onNextTrack: () => _navigateTrack(1),
+                      onToggleLoop: _toggleLoop,
+                      onSelectSpeed: _setSpeed,
                     ),
                     const SizedBox(height: 14),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Origen',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _isArchive
-                                  ? '${widget.args.archivePath} → ${widget.args.archiveEntryPath}'
-                                  : (_activeFilePath ?? '—'),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
+                    AudioOriginCard(
+                      originText: _isArchive
+                          ? '${widget.args.archivePath} → ${widget.args.archiveEntryPath}'
+                          : (_activeFilePath ?? '—'),
                     ),
                   ],
                 ),

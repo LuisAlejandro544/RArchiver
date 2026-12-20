@@ -14,10 +14,13 @@ Punto de entrada pensado para humanos (desde el móvil) y asistentes de IA al in
 
 | Qué quieres pedir | Archivos principales que conviene citar |
 | --- | --- |
-| Nueva función en explorador o archivos | `rust/src/fs_ops.rs`, `rust/src/api/bridge.rs` (`api_create_file`), `mobile/lib/state/explorer_provider.dart`, `mobile/lib/screens/explorer_screen.dart` |
-| Compresión, extracción o cifrado | `rust/src/archive_ops.rs`, `mobile/lib/screens/archive_viewer_screen.dart`, `mobile/lib/screens/compress_screen.dart` |
-| Visor o editor nativo de texto | `rust/src/text_ops.rs`, `mobile/lib/screens/text_viewer_screen.dart` |
-| Visor de imágenes o reproductor de audio | `mobile/lib/screens/image_viewer_screen.dart`, `mobile/lib/screens/audio_viewer_screen.dart`, `rust/src/api/bridge.rs` (`api_read_archive_binary_preview`), `mobile/lib/core/models/file_models.dart` |
+| Nueva función en explorador o errores de carpeta | `rust/src/error.rs`, `rust/src/fs_ops.rs`, `rust/src/api/bridge.rs`, `mobile/lib/state/explorer_provider.dart`, `mobile/lib/screens/explorer_screen.dart`, `mobile/lib/screens/explorer/` |
+| Compresión, extracción, cifrado o `.rar` | `rust/src/archive_ops/` (`mod.rs`, `common.rs`, `zip_ops.rs`, `sevenz_ops.rs`, `tar_ops.rs`, `rar_ops.rs`), `mobile/lib/screens/archive_viewer_screen.dart`, `mobile/lib/screens/compress_screen.dart` |
+| Progreso real, velocidad y cancelación | `rust/src/progress_ops.rs`, `mobile/lib/state/tasks_provider.dart`, `mobile/lib/screens/tasks_screen.dart` |
+| Visor o editor nativo de texto / Markdown | `rust/src/text_ops.rs`, `mobile/lib/screens/text_viewer_screen.dart`, `mobile/lib/screens/text_viewer/`, `mobile/lib/screens/markdown_viewer_screen.dart`, `mobile/lib/screens/markdown_viewer/` |
+| Visores multimedia (imagen, audio y video) | `mobile/lib/screens/image_viewer_screen.dart`, `mobile/lib/screens/audio_viewer_screen.dart`, `mobile/lib/screens/audio_viewer/`, `mobile/lib/screens/video_viewer_screen.dart`, `mobile/lib/screens/video_viewer/` |
+| Inspector nativo de APK | `mobile/android/app/src/main/kotlin/com/rarchiver/app/ApkInspectorChannel.kt`, `mobile/lib/core/services/apk_inspector_service.dart`, `mobile/lib/screens/apk_inspector_screen.dart`, `mobile/lib/screens/apk_inspector/` |
+| Animación splash de inicio | `mobile/lib/widgets/crab_folder_splash.dart`, `mobile/lib/main.dart` |
 | Hashes o análisis de espacio | `rust/src/hash_ops.rs`, `rust/src/storage_ops.rs`, `mobile/lib/screens/hash_screen.dart`, `mobile/lib/screens/storage_screen.dart` |
 | Burbuja de rendimiento (Debug) o RAM | `rust/src/metrics_ops.rs`, `mobile/lib/widgets/debug_monitor_overlay.dart`, `mobile/lib/screens/settings_screen.dart`, `mobile/lib/state/settings_provider.dart` |
 | Permisos o intents de Android (`ACTION_VIEW`) | `mobile/android/app/src/main/AndroidManifest.xml`, `mobile/android/app/src/main/kotlin/com/rarchiver/app/MainActivity.kt`, `mobile/lib/core/services/incoming_intent_service.dart` |

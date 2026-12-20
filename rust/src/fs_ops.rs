@@ -5,8 +5,8 @@
 //! renombrado, copia, movimiento y borrado seguro con validación de rutas.
 
 use std::cmp::Ordering;
-use std::fs::{self, OpenOptions};
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -14,6 +14,7 @@ use walkdir::WalkDir;
 
 use crate::error::{RArchiverError, RResult};
 use crate::models::{FileCategory, FileEntry, ListOptions, SortField};
+use crate::progress_ops::{begin_task, check_cancelled, copy_with_progress, TaskControl};
 
 /// Clasifica un archivo según su extensión en una categoría visual de RArchiver.
 pub fn categorize_extension(ext: &str, is_dir: bool) -> FileCategory {
@@ -102,32 +103,96 @@ pub fn build_file_entry_with_count(path: &Path, count_children: bool) -> RResult
     })
 }
 
+/// Clasifica un `io::Error` de acceso a carpeta en un error legible para la UI.
+///
+/// En Android / Linux:
+/// - `EPERM` (1), `EACCES` (13) y `PermissionDenied` → `AccessDenied`.
+/// - `EIO` (5), `ENOTDIR` (20), `ELOOP` (40), `EBADMSG` (74), `ESTALE` (116),
+///   `EUCLEAN` (117), `InvalidData` y `NotADirectory` → `CorruptedDirectory`.
+/// - `NotFound` → `NotFound`.
+pub fn classify_directory_io_error(dir_path: &str, err: io::Error) -> RArchiverError {
+    if err.kind() == io::ErrorKind::PermissionDenied
+        || matches!(err.raw_os_error(), Some(1 | 13))
+    {
+        return RArchiverError::AccessDenied(dir_path.to_string());
+    }
+
+    if err.kind() == io::ErrorKind::NotFound {
+        return RArchiverError::NotFound(dir_path.to_string());
+    }
+
+    if err.kind() == io::ErrorKind::InvalidData
+        || err.kind() == io::ErrorKind::NotADirectory
+        || matches!(err.raw_os_error(), Some(5 | 20 | 40 | 74 | 116 | 117))
+    {
+        return RArchiverError::CorruptedDirectory(dir_path.to_string());
+    }
+
+    RArchiverError::Io(err)
+}
+
 /// Lista el contenido de un directorio aplicando visibilidad y ordenamiento.
 pub fn list_directory(dir_path: &str, options: &ListOptions) -> RResult<Vec<FileEntry>> {
     let root = Path::new(dir_path);
-    if !root.exists() {
-        return Err(RArchiverError::NotFound(dir_path.to_string()));
-    }
-    if !root.is_dir() {
+    // Usamos symlink_metadata() en vez de exists() porque exists() oculta EACCES/EIO como false.
+    let link_meta = fs::symlink_metadata(root)
+        .map_err(|err| classify_directory_io_error(dir_path, err))?;
+
+    let meta = if link_meta.file_type().is_symlink() {
+        fs::metadata(root).map_err(|err| match err.kind() {
+            io::ErrorKind::NotFound => RArchiverError::CorruptedDirectory(dir_path.to_string()),
+            _ => classify_directory_io_error(dir_path, err),
+        })?
+    } else {
+        link_meta
+    };
+
+    if !meta.is_dir() {
         return Err(RArchiverError::InvalidInput(format!(
             "La ruta no es un directorio: {dir_path}"
         )));
     }
 
+    let read_iter = fs::read_dir(root)
+        .map_err(|err| classify_directory_io_error(dir_path, err))?;
+
     let mut entries = Vec::new();
-    for item in fs::read_dir(root)? {
-        let Ok(dir_entry) = item else {
-            continue;
+    let mut first_entry_error: Option<RArchiverError> = None;
+
+    for item in read_iter {
+        let dir_entry = match item {
+            Ok(e) => e,
+            Err(err) => {
+                if first_entry_error.is_none() {
+                    first_entry_error = Some(classify_directory_io_error(dir_path, err));
+                }
+                continue;
+            }
         };
         let path = dir_entry.path();
         // Omitimos contar hijos de cada subcarpeta aquí para mantener el listado fluido en flash móvil.
-        let Ok(entry) = build_file_entry_with_count(&path, false) else {
-            continue;
+        let entry = match build_file_entry_with_count(&path, false) {
+            Ok(e) => e,
+            Err(RArchiverError::Io(err)) => {
+                if first_entry_error.is_none() {
+                    first_entry_error = Some(classify_directory_io_error(dir_path, err));
+                }
+                continue;
+            }
+            Err(_) => continue,
         };
         if !options.show_hidden && entry.is_hidden {
             continue;
         }
         entries.push(entry);
+    }
+
+    // Si no se pudo leer ningún elemento pero hubo errores de E/S o permiso,
+    // propagamos el motivo real en lugar de fingir que la carpeta está vacía.
+    if entries.is_empty() {
+        if let Some(err) = first_entry_error {
+            return Err(err);
+        }
     }
 
     entries.sort_by(|a, b| compare_entries(a, b, options));
@@ -240,13 +305,75 @@ pub fn rename_entry(path: &str, new_name: &str) -> RResult<FileEntry> {
     build_file_entry(&target)
 }
 
+/// Cuenta archivos y bytes totales en las rutas indicadas para mostrar progreso real.
+fn prescan_fs_entries(sources: &[String]) -> (u64, u64) {
+    let mut files = 0u64;
+    let mut bytes = 0u64;
+    for raw in sources {
+        let src = Path::new(raw);
+        if !src.exists() {
+            continue;
+        }
+        for entry in WalkDir::new(src).into_iter().filter_map(Result::ok) {
+            if entry.file_type().is_file() {
+                files = files.saturating_add(1);
+                if let Ok(meta) = entry.metadata() {
+                    bytes = bytes.saturating_add(meta.len());
+                }
+            }
+        }
+    }
+    (files, bytes)
+}
+
+fn copy_single_file_with_progress(
+    src: &Path,
+    dst: &Path,
+    control: Option<&TaskControl>,
+) -> RResult<()> {
+    if let Some(ctrl) = control {
+        let name = src
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| src.to_string_lossy().to_string());
+        ctrl.set_current_item(&name);
+    }
+    let mut input = BufReader::new(File::open(src)?);
+    let mut output = BufWriter::new(File::create(dst)?);
+    let res = copy_with_progress(&mut input, &mut output, control).and_then(|_| {
+        output.flush().map_err(RArchiverError::Io)
+    });
+    if let Err(err) = res {
+        let _ = fs::remove_file(dst);
+        return Err(err);
+    }
+    if let Some(ctrl) = control {
+        ctrl.add_items(1);
+    }
+    Ok(())
+}
+
 /// Elimina recursivamente una lista de rutas (archivos o carpetas completas).
-pub fn delete_entries(paths: &[String]) -> RResult<u64> {
+pub fn delete_entries(paths: &[String], task_id: Option<&str>) -> RResult<u64> {
+    let guard = begin_task(task_id, "Eliminando", paths.len() as u64, 0);
+    let control = guard.as_ref().map(|g| g.control().as_ref());
+    delete_entries_with_control(paths, control)
+}
+
+fn delete_entries_with_control(paths: &[String], control: Option<&TaskControl>) -> RResult<u64> {
     let mut deleted = 0u64;
     for raw in paths {
+        check_cancelled(control)?;
         let p = Path::new(raw);
         if !p.exists() {
             return Err(RArchiverError::NotFound(raw.clone()));
+        }
+        if let Some(ctrl) = control {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| raw.clone());
+            ctrl.set_current_item(&name);
         }
         if p.is_dir() {
             fs::remove_dir_all(p)?;
@@ -254,12 +381,32 @@ pub fn delete_entries(paths: &[String]) -> RResult<u64> {
             fs::remove_file(p)?;
         }
         deleted += 1;
+        if let Some(ctrl) = control {
+            ctrl.add_items(1);
+        }
     }
     Ok(deleted)
 }
 
 /// Copia una lista de archivos o directorios hacia `dest_dir`.
-pub fn copy_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RResult<u64> {
+pub fn copy_entries(
+    sources: &[String],
+    dest_dir: &str,
+    overwrite: bool,
+    task_id: Option<&str>,
+) -> RResult<u64> {
+    let (total_items, total_bytes) = prescan_fs_entries(sources);
+    let guard = begin_task(task_id, "Copiando", total_items, total_bytes);
+    let control = guard.as_ref().map(|g| g.control().as_ref());
+    copy_entries_with_control(sources, dest_dir, overwrite, control)
+}
+
+fn copy_entries_with_control(
+    sources: &[String],
+    dest_dir: &str,
+    overwrite: bool,
+    control: Option<&TaskControl>,
+) -> RResult<u64> {
     let destination = Path::new(dest_dir);
     if !destination.exists() {
         fs::create_dir_all(destination)?;
@@ -267,6 +414,7 @@ pub fn copy_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
 
     let mut copied = 0u64;
     for raw in sources {
+        check_cancelled(control)?;
         let src = Path::new(raw);
         if !src.exists() {
             return Err(RArchiverError::NotFound(raw.clone()));
@@ -277,14 +425,14 @@ pub fn copy_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
         let target = destination.join(file_name);
 
         if src.is_dir() {
-            copied += copy_dir_recursive(src, &target, overwrite)?;
+            copied += copy_dir_recursive(src, &target, overwrite, control)?;
         } else {
             if target.exists() && !overwrite {
                 return Err(RArchiverError::AlreadyExists(
                     target.to_string_lossy().to_string(),
                 ));
             }
-            fs::copy(src, &target)?;
+            copy_single_file_with_progress(src, &target, control)?;
             copied += 1;
         }
     }
@@ -292,22 +440,29 @@ pub fn copy_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
 }
 
 /// Copia recursivamente un directorio completo evitando sobreescrituras no deseadas.
-fn copy_dir_recursive(src: &Path, dst: &Path, overwrite: bool) -> RResult<u64> {
+fn copy_dir_recursive(
+    src: &Path,
+    dst: &Path,
+    overwrite: bool,
+    control: Option<&TaskControl>,
+) -> RResult<u64> {
+    check_cancelled(control)?;
     fs::create_dir_all(dst)?;
     let mut count = 0u64;
     for entry in fs::read_dir(src)? {
+        check_cancelled(control)?;
         let entry = entry?;
         let src_path = entry.path();
         let dst_path = dst.join(entry.file_name());
         if src_path.is_dir() {
-            count += copy_dir_recursive(&src_path, &dst_path, overwrite)?;
+            count += copy_dir_recursive(&src_path, &dst_path, overwrite, control)?;
         } else {
             if dst_path.exists() && !overwrite {
                 return Err(RArchiverError::AlreadyExists(
                     dst_path.to_string_lossy().to_string(),
                 ));
             }
-            fs::copy(&src_path, &dst_path)?;
+            copy_single_file_with_progress(&src_path, &dst_path, control)?;
             count += 1;
         }
     }
@@ -316,14 +471,24 @@ fn copy_dir_recursive(src: &Path, dst: &Path, overwrite: bool) -> RResult<u64> {
 
 /// Mueve archivos o carpetas hacia `dest_dir` con fallback a copiar+borrar
 /// únicamente si el origen y destino están en distintos puntos de montaje (EXDEV).
-pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RResult<u64> {
+pub fn move_entries(
+    sources: &[String],
+    dest_dir: &str,
+    overwrite: bool,
+    task_id: Option<&str>,
+) -> RResult<u64> {
     let destination = Path::new(dest_dir);
     if !destination.exists() {
         fs::create_dir_all(destination)?;
     }
 
+    let (total_items, total_bytes) = prescan_fs_entries(sources);
+    let guard = begin_task(task_id, "Moviendo", total_items.max(sources.len() as u64), total_bytes);
+    let control = guard.as_ref().map(|g| g.control().as_ref());
+
     let mut moved = 0u64;
     for raw in sources {
+        check_cancelled(control)?;
         let src = Path::new(raw);
         if !src.exists() {
             return Err(RArchiverError::NotFound(raw.clone()));
@@ -349,6 +514,10 @@ pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
             ));
         }
 
+        if let Some(ctrl) = control {
+            ctrl.set_current_item(&file_name.to_string_lossy());
+        }
+
         if target.exists() && overwrite && (src.is_dir() || target.is_dir()) {
             if target.is_dir() {
                 fs::remove_dir_all(&target)?;
@@ -358,12 +527,18 @@ pub fn move_entries(sources: &[String], dest_dir: &str, overwrite: bool) -> RRes
         }
 
         match fs::rename(src, &target) {
-            Ok(()) => {}
+            Ok(()) => {
+                if let Some(ctrl) = control {
+                    let (_, bytes) = prescan_fs_entries(std::slice::from_ref(raw));
+                    ctrl.add_bytes(bytes);
+                    ctrl.add_items(1);
+                }
+            }
             Err(err) if err.kind() == io::ErrorKind::CrossesDevices => {
                 // Entre volúmenes distintos (por ejemplo memoria interna y tarjeta SD),
                 // rename() falla con EXDEV; resolvemos copiando y solo luego eliminando el origen.
-                copy_entries(std::slice::from_ref(raw), dest_dir, overwrite)?;
-                delete_entries(std::slice::from_ref(raw))?;
+                copy_entries_with_control(std::slice::from_ref(raw), dest_dir, overwrite, control)?;
+                delete_entries_with_control(std::slice::from_ref(raw), control)?;
             }
             Err(err) => return Err(RArchiverError::Io(err)),
         }
@@ -437,7 +612,7 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].name, "Respaldos");
 
-        let deleted = delete_entries(&[renamed.path]).expect("borrar");
+        let deleted = delete_entries(&[renamed.path], None).expect("borrar");
         assert_eq!(deleted, 1);
     }
 
@@ -476,6 +651,7 @@ mod tests {
             &[src_file.to_string_lossy().to_string()],
             dest.to_str().expect("utf8"),
             true,
+            None,
         )
         .expect("copiar");
         assert_eq!(copied, 1);
@@ -490,6 +666,7 @@ mod tests {
             &[src_file.to_string_lossy().to_string()],
             moved_dir.to_str().expect("utf8"),
             true,
+            None,
         )
         .expect("mover");
         assert_eq!(moved, 1);
@@ -533,6 +710,7 @@ mod tests {
                 &[src.to_string_lossy().to_string()],
                 dest.to_str().expect("utf8"),
                 false,
+                None,
             ),
             Err(RArchiverError::AlreadyExists(_))
         ));
@@ -543,9 +721,58 @@ mod tests {
                 &[src.to_string_lossy().to_string()],
                 dest.to_str().expect("utf8"),
                 false,
+                None,
             ),
             Err(RArchiverError::AlreadyExists(_))
         ));
         assert!(src.exists());
+    }
+
+    #[test]
+    fn clasifica_acceso_denegado_y_carpeta_corrupta() {
+        let perm = classify_directory_io_error(
+            "/storage/emulated/0/Android/data",
+            io::Error::from(io::ErrorKind::PermissionDenied),
+        );
+        assert!(matches!(perm, RArchiverError::AccessDenied(_)));
+        assert!(perm.to_string().contains("Acceso denegado"));
+
+        let eacces = classify_directory_io_error(
+            "/data/user/0",
+            io::Error::from_raw_os_error(13),
+        );
+        assert!(matches!(eacces, RArchiverError::AccessDenied(_)));
+
+        let corrupted = classify_directory_io_error(
+            "/sdcard/rota",
+            io::Error::from(io::ErrorKind::InvalidData),
+        );
+        assert!(matches!(corrupted, RArchiverError::CorruptedDirectory(_)));
+        assert!(corrupted.to_string().contains("Carpeta corrupta"));
+
+        let eio = classify_directory_io_error(
+            "/sdcard/eio",
+            io::Error::from_raw_os_error(5),
+        );
+        assert!(matches!(eio, RArchiverError::CorruptedDirectory(_)));
+
+        let missing = classify_directory_io_error(
+            "/sdcard/no_existe",
+            io::Error::from(io::ErrorKind::NotFound),
+        );
+        assert!(matches!(missing, RArchiverError::NotFound(_)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_roto_se_reporta_como_carpeta_corrupta() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempdir().expect("tempdir");
+        let broken = dir.path().join("enlace_roto");
+        symlink(dir.path().join("destino_inexistente"), &broken).expect("symlink");
+
+        let res = list_directory(broken.to_str().expect("utf8"), &ListOptions::default());
+        assert!(matches!(res, Err(RArchiverError::CorruptedDirectory(_))));
     }
 }
