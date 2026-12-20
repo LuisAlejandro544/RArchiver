@@ -48,7 +48,7 @@ fn map_rar_error<E: std::fmt::Display>(err: E) -> RArchiverError {
 
 /// Abre un archivo `.rar` aplicando contraseña opcional tanto para cabeceras
 /// cifradas (`-hp`) como para datos cifrados (`-p`).
-fn open_rar(path: &Path, password: Option<&str>) -> RResult<RarArchive<File>> {
+fn open_rar(path: &Path, password: Option<&str>) -> RResult<RarArchive> {
     let file = File::open(path)?;
     match password.filter(|p| !p.is_empty()) {
         Some(pwd) => RarArchive::open_with_password(file, pwd).map_err(map_rar_error),
@@ -152,7 +152,7 @@ pub(super) fn inspect_rar(
 
     for member in members {
         let full_path = member.name.replace('\\', "/");
-        let encrypted = member.encrypted;
+        let encrypted = member.is_encrypted;
         any_encrypted |= encrypted;
 
         entries.push(ArchiveEntry {
@@ -160,7 +160,8 @@ pub(super) fn inspect_rar(
             path: full_path,
             is_dir: member.is_directory,
             uncompressed_size: member.unpacked_size.unwrap_or(0),
-            compressed_size: member.packed_size.unwrap_or(0),
+            // `MemberInfo` en `unrar-rs` 0.14.x no expone el tamaño comprimido individual.
+            compressed_size: 0,
             encrypted,
             crc32: member.crc32,
         });
@@ -241,7 +242,7 @@ pub(super) fn extract_rar(
 
             let out_file = File::create(&target)?;
             let mut writer = ProgressWriter::new(BufWriter::new(out_file), control.cloned());
-            let mut entry = archive
+            let entry = archive
                 .by_index(index)
                 .map_err(|e| normalize_cancel_error(map_rar_error(e), ctrl_ref))?;
 
@@ -291,12 +292,13 @@ pub(super) fn read_rar_entry_preview(
     }
 
     let mut writer = LimitedPreviewWriter::new(max_bytes);
-    let mut entry = archive.by_index(index).map_err(map_rar_error)?;
+    let entry = archive.by_index(index).map_err(map_rar_error)?;
 
     match entry.copy_to(&mut writer) {
         Ok(_) => {
-            let truncated = writer.truncated || total_size > writer.buf.len() as u64;
-            Ok((writer.buf, total_size.max(writer.buf.len() as u64), truncated))
+            let actual_len = writer.buf.len() as u64;
+            let truncated = writer.truncated || total_size > actual_len;
+            Ok((writer.buf, total_size.max(actual_len), truncated))
         }
         Err(err) if err.to_string().contains(PREVIEW_LIMIT_SENTINEL) => {
             Ok((writer.buf, total_size.max(max_bytes as u64 + 1), true))
